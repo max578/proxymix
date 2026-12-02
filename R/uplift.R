@@ -53,7 +53,7 @@ uplift_model <- S7::new_class(
     n_train = S7::class_integer,
     treatment_levels = S7::new_property(
       class = S7::class_double,
-      default = c(0, 1)
+      default = quote(c(0, 1))
     ),
     name = S7::new_property(
       class = S7::class_character,

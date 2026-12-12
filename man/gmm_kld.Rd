@@ -44,11 +44,11 @@ Gaussian--Gaussian KL \code{KL(p_a || q_b)} is used internally.
 }
 \examples{
 p <- gmm(weights = c(0.5, 0.5),
-         means = list(c(-1, 0), c(1, 0)),
+         means = list(c(-2, 0), c(2, 0)),
          covariances = list(diag(2), diag(2)))
 q <- gmm(weights = 1,
          means = list(c(0, 0)),
-         covariances = list(diag(2) * 2))
+         covariances = list(diag(2) * 5))
 gmm_kld(p, q, n_mc = 500L)
 }
 \seealso{

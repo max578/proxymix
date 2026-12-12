@@ -43,6 +43,7 @@ test_that("moment regime matches the supplied moments at every N", {
 })
 
 test_that("set.seed reaches the random starts of the sample regime", {
+  skip_on_cran()
   x <- withr::with_seed(8L, matrix(c(stats::rnorm(70, 0), stats::rnorm(50, 3), stats::rnorm(30, 6))))
   tgt <- gmm_target_from_samples(x)
   fit_at <- function(s) {
@@ -54,6 +55,7 @@ test_that("set.seed reaches the random starts of the sample regime", {
 })
 
 test_that("select_N does not choose a collapsed fit when another is available", {
+  skip_on_cran()
   set.seed(11)
   x <- matrix(c(stats::rnorm(120), rep(4, 14), rep(-4, 14)))
   sel <- collect_classes(select_N(gmm_target_from_samples(x), candidates = 1:4, seed = 1L))$value
@@ -185,6 +187,7 @@ test_that("adapt = pmc reports the target evaluations it makes", {
 })
 
 test_that("from_cf_sources accepts a finite-variance source that mixes scales", {
+  skip_on_cran()
   cf <- function(t) {
     s1 <- t[, 1L] + 0.5 * t[, 2L]
     s2 <- 0.5 * t[, 1L] + t[, 2L]
@@ -195,6 +198,7 @@ test_that("from_cf_sources accepts a finite-variance source that mixes scales", 
 })
 
 test_that("gmm_impute warns on discrete columns and avoids a censored spike", {
+  skip_on_cran()
   set.seed(5)
   obs <- stats::rnorm(60, 0, 1.5)
   low <- stats::quantile(obs, 0.3)
@@ -225,6 +229,7 @@ test_that("fit_uplift warns on discrete covariates and not on the treatment", {
 })
 
 test_that("uplift selection is reproducible across seeds and agrees with a fixed N", {
+  skip_on_cran()
   set.seed(9)
   n <- 500L
   dat <- data.frame(t = stats::rbinom(n, 1L, 0.5), b = stats::rbinom(n, 1L, 0.3), x = stats::rnorm(n))

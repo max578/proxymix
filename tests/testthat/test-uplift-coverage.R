@@ -88,6 +88,7 @@ test_that("proxy_predict returns predictions on link and response scales", {
 })
 
 test_that("response-scale CATE: delta declines, mc delivers", {
+  skip_on_cran()
   db <- withr::with_seed(4L, {
     n <- 800L
     x <- stats::rnorm(n)

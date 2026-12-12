@@ -82,6 +82,7 @@ test_that("null effect: the estimate is near zero with covering intervals", {
 })
 
 test_that("binary outcome: response-scale CATE is a sensible probability shift", {
+  skip_on_cran()
   dat <- withr::with_seed(705L, {
     n <- 3000L
     x <- stats::rnorm(n)

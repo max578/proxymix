@@ -109,6 +109,16 @@ hellinger_mc <- function(fit, n_mc = 5000L, seed = NULL) {
 #' Validation-side numbers (`validation_*`) are populated only when the
 #' fit was called with `validation_size > 0`.
 #'
+#' The effective sample size depends on the second moment of the weights
+#' only. A small `ess_relative` therefore flags trouble, but a large one does
+#' not rule out a heavy right tail of the weights. Learning-theory bounds for
+#' unbounded losses ask for a moment above the second (Vapnik, 2000, Section
+#' 3.4). The estimated Pareto shape \eqn{\hat k} of the largest weights
+#' checks that tail directly (Vehtari et al., 2024); values above 0.7 mark
+#' an unreliable estimate. It can be computed from the log weights of the
+#' final batch, `fit@diagnostics$is_log_weights`, with
+#' `posterior::pareto_khat()` or `loo::psis()`.
+#'
 #' @param fit A [gmm_fit].
 #'
 #' @returns A list of numeric scalars (or `NA`s where not applicable), plus a
@@ -117,6 +127,13 @@ hellinger_mc <- function(fit, n_mc = 5000L, seed = NULL) {
 #'   data-derived working box (so `support_fraction` reflects only that finite
 #'   region and the target tail beyond it was not sampled). The finite box
 #'   itself is recorded in `fit@diagnostics$working_bounds`.
+#' @references
+#'   Vapnik, V. N. (2000) *The Nature of Statistical Learning Theory*,
+#'   2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
+#'
+#'   Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024)
+#'   Pareto smoothed importance sampling. *Journal of Machine Learning
+#'   Research* 25(72), 1--58.
 #' @family diagnostics
 #' @export
 #' @examples

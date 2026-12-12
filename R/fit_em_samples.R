@@ -18,6 +18,11 @@
 #' @param ridge_eps Relative ridge. At every M-step, `ridge_eps` times
 #'   each coordinate's sample variance is added to that coordinate's
 #'   diagonal entry of each component covariance.
+#'   A positive `ridge_eps` keeps the fitted likelihood bounded. Without a
+#'   floor on the covariances the likelihood of a Gaussian mixture on a
+#'   finite sample is unbounded, since one component can shrink onto a
+#'   single point (Kiefer and Wolfowitz, 1956; Day, 1969; Vapnik, 2000,
+#'   pp. 26--27).
 #' @param n_starts Number of multi-start initialisations (only when `init`
 #'   is `NULL`): one k-means start and `n_starts - 1` random starts. The best
 #'   fit by final log-likelihood is returned. With `seed = NULL` every start
@@ -53,6 +58,18 @@
 #'   collapsed component marks the fit as degenerate in its quality
 #'   certificate and raises a `proxymix_component_collapse` warning.
 #'   Only the returned fit is checked, so a discarded start raises no warning.
+#' @references
+#'   Day, N. E. (1969) Estimating the components of a mixture of normal
+#'   distributions. *Biometrika* 56(3), 463--474.
+#'   \doi{10.1093/biomet/56.3.463}
+#'
+#'   Kiefer, J. and Wolfowitz, J. (1956) Consistency of the maximum
+#'   likelihood estimator in the presence of infinitely many incidental
+#'   parameters. *Annals of Mathematical Statistics* 27(4), 887--906.
+#'   \doi{10.1214/aoms/1177728066}
+#'
+#'   Vapnik, V. N. (2000) *The Nature of Statistical Learning Theory*,
+#'   2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 #' @family fitting
 #' @export
 #' @examples

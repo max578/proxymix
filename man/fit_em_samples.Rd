@@ -32,7 +32,12 @@ relative, a log-likelihood near -500 stops on a change near \code{500 * tol}.}
 
 \item{ridge_eps}{Relative ridge. At every M-step, \code{ridge_eps} times
 each coordinate's sample variance is added to that coordinate's
-diagonal entry of each component covariance.}
+diagonal entry of each component covariance.
+A positive \code{ridge_eps} keeps the fitted likelihood bounded. Without a
+floor on the covariances the likelihood of a Gaussian mixture on a
+finite sample is unbounded, since one component can shrink onto a
+single point (Kiefer and Wolfowitz, 1956; Day, 1969; Vapnik, 2000,
+pp. 26--27).}
 
 \item{n_starts}{Number of multi-start initialisations (only when \code{init}
 is \code{NULL}): one k-means start and \code{n_starts - 1} random starts. The best
@@ -86,6 +91,19 @@ x <- matrix(stats::rnorm(200), ncol = 2)
 tgt <- gmm_target_from_samples(x)
 fit <- fit_em_samples(tgt, N = 2L, max_iter = 30L, n_starts = 2L)
 fit@diagnostics$loglik_final
+}
+\references{
+Day, N. E. (1969) Estimating the components of a mixture of normal
+distributions. \emph{Biometrika} 56(3), 463--474.
+\doi{10.1093/biomet/56.3.463}
+
+Kiefer, J. and Wolfowitz, J. (1956) Consistency of the maximum
+likelihood estimator in the presence of infinitely many incidental
+parameters. \emph{Annals of Mathematical Statistics} 27(4), 887--906.
+\doi{10.1214/aoms/1177728066}
+
+Vapnik, V. N. (2000) \emph{The Nature of Statistical Learning Theory},
+2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 }
 \seealso{
 Other fitting:

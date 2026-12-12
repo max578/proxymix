@@ -643,6 +643,17 @@
 #' frequency at which \eqn{|\varphi|} has fallen to about one half. The
 #' same criterion is used by Brück (2025) to train a neural sampler.
 #'
+#' The target density \eqn{p} solves the ill-posed equation
+#' \eqn{\mathcal{F} p = \varphi}, with \eqn{\mathcal{F}} the Fourier
+#' transform, and the fit is a quasi-solution of it in the sense of Ivanov
+#' (Vapnik, 2000, Sections 4.7 and 7.5): the misfit is minimised over a
+#' compact set of mixtures. The set is a box on the parameters in
+#' standardised units: `N` components with means within \eqn{\pm 25}, log
+#' Cholesky diagonal entries from the log of the smallest standard deviation
+#' that the highest frequency in use can resolve up to \eqn{\log 20},
+#' other Cholesky entries within \eqn{\pm 20}, and weight logits within
+#' \eqn{\pm 10}. Every optimisation step stays inside the box.
+#'
 #' The starting mixture is built one component at a time. Each new
 #' component is placed at the mean where the fit falls furthest short of the
 #' target, after both are smoothed by a Gaussian. That mean is computed from
@@ -734,6 +745,9 @@
 #' Brück, F. (2025). Generative neural networks for characteristic
 #' functions. *Journal of Computational and Graphical Statistics*, 34(4),
 #' 1456--1465. \doi{10.1080/10618600.2025.2455135}
+#'
+#'   Vapnik, V. N. (2000) *The Nature of Statistical Learning Theory*,
+#'   2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 #' @family fitting
 #' @seealso [cf_target()] and [fit_proxymix()] for the same fit through the
 #'   unified verb; [from_cf_elliptical()] and [from_cf_sources()] for

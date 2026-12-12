@@ -13,6 +13,7 @@ Arabie
 Ardia
 Athey
 Attias
+Automatica
 Ax
 Azzalini
 BayesianTools
@@ -69,6 +70,7 @@ FNN
 FlexMix
 FloatBarrier
 Fraley
+Frisch
 G0
 GMM
 Gabry
@@ -88,6 +90,7 @@ Gubian
 Guillin
 Guo
 Gurewitz
+Hanebeck
 Hartig
 Hastie
 Hayfield
@@ -95,6 +98,7 @@ Heckman
 Hellinger
 Helske
 Henningsen
+Hesterberg
 Himmelblau
 Himmelblau's
 Hoek
@@ -114,6 +118,7 @@ INLA's
 Imai
 Imbens
 Interventional
+Ivanov
 Jaynes
 Jolliffe
 KDE
@@ -128,6 +133,7 @@ Kennard
 Kenward
 KernSmooth
 KernSmooth's
+Kiefer
 Killick
 Klaassen
 Kleiber
@@ -234,9 +240,11 @@ Tsamardinos
 Turek
 Unnormalised
 Valpine
+Vapnik
 Varadhan
 Veaux
 Vectorisation
+Vehtari
 Venables
 Visualization
 Vrugt
@@ -244,8 +252,10 @@ Wagenmakers
 Wahba
 Wasserman
 Windover
+Wolfowitz
 Xekalaki
 Xiang
+Yao
 Yeredor
 Yu
 Zeileis
@@ -289,9 +299,11 @@ donut's
 downscaling
 dx
 e90081
+edn
 eigendecompose
 eigendecomposition
 entropies
+eqs
 equalities
 equivariance
 ergodic

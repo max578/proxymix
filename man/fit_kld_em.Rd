@@ -66,7 +66,12 @@ targets (the importance-sampled KLD estimate carries an additive
 
 \item{ridge_eps}{Relative ridge. At every M-step, \code{ridge_eps} times
 each coordinate's variance under the target is added to that
-coordinate's diagonal entry of each component covariance.}
+coordinate's diagonal entry of each component covariance.
+A positive \code{ridge_eps} keeps the fitted likelihood bounded. Without a
+floor on the covariances the likelihood of a Gaussian mixture on a
+finite sample is unbounded, since one component can shrink onto a
+single point (Kiefer and Wolfowitz, 1956; Day, 1969; Vapnik, 2000,
+pp. 26--27).}
 
 \item{min_ess}{Minimum effective sample size below which the fit is
 flagged as degenerate: a classed warning (\code{proxymix_low_ess}) is
@@ -176,9 +181,18 @@ out toward the target instead of freezing; and convergence is only
 accepted on an adapted batch, so a run that stabilises on the original
 proposal's draw is refreshed at least once before it is allowed to
 stop. The scheme is the mixture population-Monte-Carlo idea of Cappé
-et al. (2008) with the defensive-mixture safeguard of Owen and Zhou
-(2000); it re-draws rather than recycles batches (compare the adaptive
+et al. (2008) with the defensive-mixture safeguard of Hesterberg (1995)
+and Owen and Zhou (2000); it re-draws rather than recycles batches (compare the adaptive
 multiple importance sampling of Cornuet et al., 2012).
+
+The importance weights enter the M-step only. Responsibilities come from
+the current mixture alone, and the mixing proportions, means and
+covariances are averages weighted by importance weight times
+responsibility. This is the weighted-sample EM of Frisch and Hanebeck
+(2021, eqs. 1--4). The update is unchanged when every weight is
+multiplied by the same constant, as importance weights require, and a
+draw of weight \eqn{2w} gives the same update as two coincident draws of
+weight \eqn{w}.
 
 \code{kld_final} is estimated on the same importance draws the fit was tuned
 to, so it reads low and can come out negative, more so for large \code{N} and
@@ -216,9 +230,28 @@ Cornuet, J.-M., Marin, J.-M., Mira, A. and Robert, C. P. (2012)
 Adaptive multiple importance sampling. \emph{Scandinavian Journal of
 Statistics} 39, 798--812. \doi{10.1111/j.1467-9469.2011.00756.x}
 
+Day, N. E. (1969) Estimating the components of a mixture of normal
+distributions. \emph{Biometrika} 56(3), 463--474.
+\doi{10.1093/biomet/56.3.463}
+
+Frisch, D. and Hanebeck, U. D. (2021) Gaussian mixture estimation from
+weighted samples. arXiv:2106.05109. \doi{10.48550/arXiv.2106.05109}
+
+Hesterberg, T. (1995) Weighted average importance sampling and
+defensive mixture distributions. \emph{Technometrics} 37(2), 185--194.
+\doi{10.1080/00401706.1995.10484303}
+
+Kiefer, J. and Wolfowitz, J. (1956) Consistency of the maximum
+likelihood estimator in the presence of infinitely many incidental
+parameters. \emph{Annals of Mathematical Statistics} 27(4), 887--906.
+\doi{10.1214/aoms/1177728066}
+
 Owen, A. and Zhou, Y. (2000) Safe and effective importance sampling.
 \emph{Journal of the American Statistical Association} 95(449), 135--143.
 \doi{10.1080/01621459.2000.10473909}
+
+Vapnik, V. N. (2000) \emph{The Nature of Statistical Learning Theory},
+2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 }
 \seealso{
 Other fitting:

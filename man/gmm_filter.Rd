@@ -65,8 +65,8 @@ Runs a Gaussian-sum filter over a series of \code{n} observations by alternating
 the predict operator \code{\link[=gmm_affine]{gmm_affine()}}, the update operator \code{\link[=gmm_observe]{gmm_observe()}} and
 an optional reduction \code{\link[=gmm_reduce]{gmm_reduce()}}. At one component this is the classical
 Kalman filter; at several components, with Gaussian-mixture process or
-measurement noise, it is the Gaussian-sum filter of Alspach and Sorenson
-(1972). The filter is a pure composition of the existing closed-form
+measurement noise, it is the Gaussian-sum filter of Sorenson and Alspach
+(1971, Section 3). The filter is a pure composition of the existing closed-form
 operators; nothing here leaves the affine-Gaussian world.
 }
 \details{
@@ -108,9 +108,9 @@ out2 <- gmm_filter(
 max(out2$summary$n_components)
 }
 \references{
-Alspach, D. L. and Sorenson, H. W. (1972) Nonlinear Bayesian
-estimation using Gaussian sum approximations. \emph{IEEE Transactions on
-Automatic Control} 17(4), 439--448. \doi{10.1109/TAC.1972.1100034}
+Sorenson, H. W. and Alspach, D. L. (1971) Recursive Bayesian
+estimation using Gaussian sums. \emph{Automatica} 7(4), 465--479.
+\doi{10.1016/0005-1098(71)90097-5}
 }
 \seealso{
 Other operators:

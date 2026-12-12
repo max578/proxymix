@@ -41,6 +41,8 @@
   tail index is read again at much lower frequencies. Stable distributions still warn.
 * `fit_kld_em(adapt = "pmc")` no longer warns that the objective decreased when
   the only change was a fresh batch of draws.
+* The `treatment_levels` default of the `uplift_model` class is now a quoted
+  call, the form S7 1.0.0 requires; S7 1.0.0 warned about it at install.
 
 ### New features
 
@@ -57,6 +59,20 @@
   optima can differ even in sign.
 * `gmm_kld()` warns with class `proxymix_negative_variational` when the variational
   value falls below zero.
+
+### Documentation
+
+* `fit_kld_em()` states how the importance weights enter the fit, after Frisch
+  and Hanebeck (2021), and credits the defensive mixture to Hesterberg (1995) as
+  well as Owen and Zhou (2000).
+* `fit_kld_em()` and `fit_em_samples()` explain why `ridge_eps` keeps the
+  likelihood bounded.
+* `gmm_filter()` cites Sorenson and Alspach (1971), where the linear filter with
+  Gaussian-mixture noise appears.
+* `from_cf()` describes the fit as a quasi-solution over a compact box of
+  mixtures and gives the box.
+* `ess_summary()` explains what the effective sample size cannot detect and
+  points to the Pareto shape diagnostic of Vehtari et al. (2024).
 
 # proxymix 0.17.0
 

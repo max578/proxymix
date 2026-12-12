@@ -189,8 +189,8 @@
 #' the predict operator [gmm_affine()], the update operator [gmm_observe()] and
 #' an optional reduction [gmm_reduce()]. At one component this is the classical
 #' Kalman filter; at several components, with Gaussian-mixture process or
-#' measurement noise, it is the Gaussian-sum filter of Alspach and Sorenson
-#' (1972). The filter is a pure composition of the existing closed-form
+#' measurement noise, it is the Gaussian-sum filter of Sorenson and Alspach
+#' (1971, Section 3). The filter is a pure composition of the existing closed-form
 #' operators; nothing here leaves the affine-Gaussian world.
 #'
 #' At step \eqn{t} the belief is propagated through the linear-Gaussian dynamics
@@ -242,9 +242,9 @@
 #'       likelihood of the series).}
 #'   }
 #' @family operators
-#' @references Alspach, D. L. and Sorenson, H. W. (1972) Nonlinear Bayesian
-#'   estimation using Gaussian sum approximations. *IEEE Transactions on
-#'   Automatic Control* 17(4), 439--448. \doi{10.1109/TAC.1972.1100034}
+#' @references Sorenson, H. W. and Alspach, D. L. (1971) Recursive Bayesian
+#'   estimation using Gaussian sums. *Automatica* 7(4), 465--479.
+#'   \doi{10.1016/0005-1098(71)90097-5}
 #' @export
 #' @examples
 #' ## A one-dimensional local-level filter (random walk observed in noise).

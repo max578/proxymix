@@ -46,6 +46,10 @@
 
 ### New features
 
+* `gmm_rosenblatt()` and `gmm_rosenblatt_inverse()` give the Rosenblatt
+  transform of a mixture in closed form, and its inverse. Points drawn from the
+  mixture map to independent uniforms, so the transform of new data checks a
+  fitted mixture against them.
 * `heldout_kld_se` in the diagnostics and in `gmm_fit_quality()` gives the
   standard error of `heldout_kld`, including that of an estimated normalising
   constant, which `validation_mc_se` leaves out.

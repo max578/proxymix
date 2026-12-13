@@ -46,6 +46,11 @@
 
 ### New features
 
+* `proxy_expectation_bound()` returns the expectation of a function under a
+  sample fit or a regime-iii fit, with an interval for its expectation under the
+  target. The half-width is the sum of an approximation term, a sampling term,
+  the distance of the fit from an EM fixed point and a Monte Carlo term, each
+  reported.
 * `heldout_kld_se` in the diagnostics and in `gmm_fit_quality()` gives the
   standard error of `heldout_kld`, including that of an estimated normalising
   constant, which `validation_mc_se` leaves out.

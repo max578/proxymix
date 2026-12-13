@@ -824,8 +824,10 @@ X_peng <- as.matrix(peng[, cols])
 n_peng <- nrow(X_peng)
 ```
 
+```{illustration, eval = run_classical}
 The four body measurements of the `r n_peng` birds measured in full are
 used, in their own units of millimetres and grams.
+```
 
 Body mass regressed on the three other measurements is the regression and
 the ridge case, with the mixture's slopes read as differences of the
@@ -992,6 +994,7 @@ knitr::kable(
 )
 ```
 
+```{illustration, eval = run_classical}
 The regression, principal-component and `lm.ridge()` reads agree with their
 tools to a difference, relative to the largest quantity compared, of at
 most `r sci(max(rel_diff))`, about
@@ -1012,6 +1015,7 @@ three species for `r round(100 * agree_species_mix, 1)` per cent of the
 birds and the `kmeans()` clusters for
 `r round(100 * agree_species_km, 1)` per cent; neither method was told the
 species.
+```
 
 ### The treatment effect on a job-training study
 

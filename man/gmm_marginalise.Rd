@@ -35,6 +35,7 @@ Other ops:
 \code{\link[=gmm_kld]{gmm_kld()}},
 \code{\link[=gmm_mean]{gmm_mean()}},
 \code{\link[=gmm_modes]{gmm_modes()}},
+\code{\link[=gmm_rosenblatt]{gmm_rosenblatt()}},
 \code{\link[=pgmm]{pgmm()}},
 \code{\link[=rgmm]{rgmm()}}
 }

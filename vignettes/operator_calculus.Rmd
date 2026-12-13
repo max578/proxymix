@@ -96,6 +96,9 @@ established filtering packages.
 - `gmm_marginalise()` gives the distribution of some of the variables on
   their own. `gmm_conditionalise()` and `gmm_missing()` give the
   distribution of the other variables when some are known exactly.
+- `gmm_rosenblatt()` conditions one variable at a time to turn points into
+  numbers between 0 and 1 that are independent and evenly spread when the
+  points come from the mixture. `gmm_rosenblatt_inverse()` turns them back.
 - `gmm_reduce()` merges components until at most `k_max` remain.
 - `gmm_filter()` runs a whole filter in one call.
 
@@ -319,6 +322,44 @@ cond_gap <- max(
   abs(g_cond_index@weights - g_cond_given@weights)
 )
 ```
+
+### Check a mixture against data
+
+Conditioning one variable at a time turns each point into numbers between
+0 and 1. The first variable is replaced by the probability, under the
+mixture, of a value no larger than it. The second is replaced by the same
+probability under its distribution given the first, and so on. This is the
+Rosenblatt transform (Rosenblatt, 1952). When the points come from the
+mixture, the new numbers are independent and evenly spread over (0, 1), in
+any order of the variables. A pile-up near 0 or 1, or a correlation between
+the columns, shows that the mixture does not describe the points. Diebold,
+Hahn and Tay (1999) use the same check for forecasts of several variables
+at once.
+
+```{r rosenblatt}
+x_new <- withr::with_seed(7L, rgmm(2000L, g_prior))
+g_shifted <- gmm(
+  weights = g_prior@weights,
+  means = lapply(g_prior@means, function(m) m + c(0.5, 0)),
+  covariances = g_prior@covariances
+)
+u_right <- gmm_rosenblatt(x_new, g_prior)
+u_wrong <- gmm_rosenblatt(x_new, g_shifted)
+ks_p <- function(u) {
+  vapply(1:2, function(j) ks.test(u[, j], "punif")$p.value, numeric(1L))
+}
+p_right <- ks_p(u_right)
+p_wrong <- ks_p(u_wrong)
+back_gap <- max(abs(gmm_rosenblatt_inverse(u_right, g_prior) - x_new))
+```
+
+For `r nrow(x_new)` new draws from `g_prior`, the Kolmogorov-Smirnov test
+of an even spread gives p-values of `r fixed(p_right[1], 2)` and
+`r fixed(p_right[2], 2)` for the two columns, and the correlation between
+the columns is `r fixed(cor(u_right)[1, 2], 3)`. Against a copy of the
+mixture moved by 0.5 along the first variable, the first column gives a
+p-value of `r sci(p_wrong[1])`. Transforming back recovers the draws
+`r gap_text(back_gap)`.
 
 ### Two measurements, in turn or together
 
@@ -965,6 +1006,11 @@ statistical algorithms for general model structures with NIMBLE.* Journal
 of Computational and Graphical Statistics 26(2), 403--413.
 <https://doi.org/10.1080/10618600.2016.1172487>.
 
+Diebold, F. X., Hahn, J. and Tay, A. S. (1999). *Multivariate density
+forecast evaluation and calibration in financial risk management:
+High-frequency returns on foreign exchange.* Review of Economics and
+Statistics 81(4), 661--673. <https://doi.org/10.1162/003465399558526>.
+
 Durbin, J. and Koopman, S. J. (2012). *Time Series Analysis by State Space
 Methods*, 2nd edition. Oxford University Press.
 <https://doi.org/10.1093/acprof:oso/9780199641178.001.0001>.
@@ -997,6 +1043,10 @@ Press. Ch. 4 (Gaussian models).
 Petris, G. (2010). *An R package for dynamic linear models.* Journal of
 Statistical Software 36(12), 1--16.
 <https://doi.org/10.18637/jss.v036.i12>.
+
+Rosenblatt, M. (1952). *Remarks on a multivariate transformation.* The
+Annals of Mathematical Statistics 23(3), 470--472.
+<https://doi.org/10.1214/aoms/1177729394>.
 
 Runnalls, A. R. (2007). *Kullback-Leibler approach to Gaussian mixture
 reduction.* IEEE Transactions on Aerospace and Electronic Systems 43(3),

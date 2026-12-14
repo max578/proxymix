@@ -51,6 +51,7 @@ Other diagnostics:
 \code{\link[=gmm_independence_graph]{gmm_independence_graph()}},
 \code{\link[=gmm_mutual_information]{gmm_mutual_information()}},
 \code{\link[=kld_trace]{kld_trace()}},
+\code{\link[=proxy_expectation_bound]{proxy_expectation_bound()}},
 \code{\link[=proxy_functional_ci]{proxy_functional_ci()}}
 }
 \concept{diagnostics}

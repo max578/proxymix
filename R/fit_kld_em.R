@@ -32,8 +32,9 @@
 #' proposal's draw is refreshed at least once before it is allowed to
 #' stop. The scheme is the mixture population-Monte-Carlo idea of Cappé
 #' et al. (2008) with the defensive-mixture safeguard of Hesterberg (1995)
-#' and Owen and Zhou (2000); it re-draws rather than recycles batches (compare the adaptive
-#' multiple importance sampling of Cornuet et al., 2012).
+#' and Owen and Zhou (2000). Each refresh draws a new batch and discards the
+#' old one; the adaptive multiple importance sampling of Cornuet et al. (2012)
+#' keeps and reweights earlier batches instead.
 #'
 #' The importance weights enter the M-step only. Responsibilities come from
 #' the current mixture alone, and the mixing proportions, means and

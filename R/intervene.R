@@ -54,6 +54,16 @@
 #' is \eqn{\sum_k \pi_k(x)\, \mu_k^{y \mid 1, x}}, the latent-confounder-mode
 #' interventional mean of \link{proxy_cate}.
 #'
+#' Inside a component, setting a coordinate is the same as conditioning on
+#' it, so every free coordinate is treated as an effect of the `do`
+#' coordinates. A coordinate that causes an intervened one, such as an
+#' observed confounder, must be placed in `given`. Left free, it makes the
+#' result the conditional law \eqn{p(\cdot \mid T = t)} within each
+#' component, and for a one-component mixture the result is exactly that
+#' conditional law. With a continuous confounder \eqn{X},
+#' \eqn{p(Y \mid do(T = t))} is the average of the `given = X = x` results
+#' over the distribution of \eqn{X} (back-door adjustment).
+#'
 #' @param g A [gmm] (or [gmm_fit]) in `R^p`.
 #' @param do A length-`p` numeric vector. Coordinates to intervene on take
 #'   their `do`-value; coordinates not intervened on are `NA`.

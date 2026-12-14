@@ -49,6 +49,7 @@ Other ops:
 \code{\link[=gmm_marginalise]{gmm_marginalise()}},
 \code{\link[=gmm_mean]{gmm_mean()}},
 \code{\link[=gmm_modes]{gmm_modes()}},
+\code{\link[=gmm_rosenblatt]{gmm_rosenblatt()}},
 \code{\link[=rgmm]{rgmm()}}
 }
 \concept{ops}

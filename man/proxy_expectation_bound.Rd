@@ -82,8 +82,8 @@ The interval is not a guaranteed bound. The sampling term is a normal
 approximation, and \eqn{P u^2} and the divergence are estimates. The
 inequality needs \eqn{E_f h^2 < \infty}, and the normal approximation
 needs the tails of \code{h} under \eqn{f} to be light enough for the sample
-size. For a bounded \code{h} this holds. For an unbounded \code{h}, such as a
-power of \eqn{x}, on a target with heavy tails, the coverage can fall well
+size. For a bounded \code{h} this holds. For an unbounded \code{h} on a target
+with heavy tails, the coverage can fall well
 below \code{level}, and the sample cannot reveal it: a mixture fitted to the
 sample reproduces its tails over the range observed. In a simulation with a
 Student t target on 5 degrees of freedom, 2000 points and
@@ -122,8 +122,7 @@ grows. Repeated sample points, as in rounded data, leave the
 nearest-neighbour entropy undefined. The divergence is then estimated from
 a copy of the sample in which each coordinate moves by a uniform amount
 within half its recording step, taken as the smallest gap between its
-distinct values, so that each recorded value stands for its rounding cell;
-a message says so. This suits a step that is small next to the spread of
+distinct values; a message says so. This suits a step that is small next to the spread of
 the data. The copy is drawn with the same \code{seed} as the draws from the fit.
 }
 

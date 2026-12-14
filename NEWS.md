@@ -50,11 +50,15 @@
   sample fit or a regime-iii fit, with an interval for its expectation under the
   target. The half-width is the sum of an approximation term, a sampling term,
   the distance of the fit from an EM fixed point and a Monte Carlo term, each
-  reported.
+  reported. It warns, with class `proxymix_bound_unreliable`, when the held-out
+  divergence of a regime-iii fit exceeds 0.3 nats, and reports no interval for a
+  function that takes one value at every point. Repeated sample points, as in
+  rounded data, are spread over their rounding cells for the divergence estimate.
 * `gmm_rosenblatt()` and `gmm_rosenblatt_inverse()` give the Rosenblatt
   transform of a mixture in closed form, and its inverse. Points drawn from the
   mixture map to independent uniforms, so the transform of new data checks a
-  fitted mixture against them.
+  fitted mixture against them. With `lower.tail = FALSE` both work with the
+  conditional survival functions, which keep full precision in the upper tail.
 * `heldout_kld_se` in the diagnostics and in `gmm_fit_quality()` gives the
   standard error of `heldout_kld`, including that of an estimated normalising
   constant, which `validation_mc_se` leaves out.

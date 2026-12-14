@@ -5,9 +5,9 @@
 \alias{gmm_rosenblatt_inverse}
 \title{Rosenblatt transform of a Gaussian mixture}
 \usage{
-gmm_rosenblatt(x, g, order = NULL)
+gmm_rosenblatt(x, g, order = NULL, lower.tail = TRUE)
 
-gmm_rosenblatt_inverse(u, g, order = NULL)
+gmm_rosenblatt_inverse(u, g, order = NULL, lower.tail = TRUE)
 }
 \arguments{
 \item{x}{A numeric matrix with one observation per row and \code{d} columns, or a
@@ -19,13 +19,19 @@ finite.}
 \item{order}{A permutation of \code{1:d} giving the order in which coordinates
 are conditioned on, or \code{NULL} (the default) for \code{1:d}.}
 
+\item{lower.tail}{If \code{TRUE} (the default), the conditional distribution
+functions \eqn{U_j}; if \code{FALSE}, the conditional survival functions
+\eqn{1 - U_j}, for \code{gmm_rosenblatt()} to return and for
+\code{gmm_rosenblatt_inverse()} to accept in \code{u}.}
+
 \item{u}{A numeric matrix or length-\code{d} vector in the same layout as \code{x},
 with every value strictly inside \verb{(0, 1)}.}
 }
 \value{
 A numeric matrix with the same dimensions as the input. Column \code{i}
 refers to coordinate \code{i} whatever \code{order} is: for \code{gmm_rosenblatt()} it
-holds the conditional distribution function of coordinate \code{i} given the
+holds the conditional distribution function (or, with
+\code{lower.tail = FALSE}, the survival function) of coordinate \code{i} given the
 coordinates that precede it in \code{order}.
 }
 \description{
@@ -41,12 +47,24 @@ The conditional distribution of each coordinate is again a Gaussian mixture,
 with weights updated by the coordinates already seen, and is computed in
 closed form from the Cholesky factor of each component covariance. The cost
 is \eqn{O(n K d^2)} for \code{n} points, \code{K} components and \code{d} dimensions. The
-inverse solves one one-dimensional root per point and coordinate.
+inverse solves one one-dimensional root per point and coordinate, in
+whichever tail holds the smaller probability.
 
 The transform depends on \code{order}: a different order gives different
 uniforms, each set independent and uniform when \code{x} is drawn from \code{g}. In
 one dimension \code{gmm_rosenblatt()} equals \code{\link[=pgmm]{pgmm()}} and
 \code{gmm_rosenblatt_inverse()} equals \code{\link[=qgmm]{qgmm()}}.
+
+Probabilities are held in double precision, so a conditional probability
+within about \eqn{10^{-16}} of 1 is stored as exactly 1. For a normal
+component this happens about 8 standard deviations into the upper tail;
+\code{gmm_rosenblatt_inverse()} refuses such a value, and points a few standard
+deviations short of it come back with less accuracy. With
+\code{lower.tail = FALSE} both functions work with the conditional survival
+functions \eqn{1 - U_j} instead, which keep full precision in the upper
+tail and lose it in the lower tail. For a normal-scores check of points in
+the upper tail, compute \code{qnorm(v, lower.tail = FALSE)} from
+\code{v <- gmm_rosenblatt(x, g, lower.tail = FALSE)}.
 }
 \examples{
 g <- gmm(weights = c(0.5, 0.5),

@@ -25,10 +25,10 @@ Default \code{0.95}.}
 }
 \value{
 A data frame with one row per function in \code{h}: \code{term},
-\code{estimate} (\eqn{E_{\hat g} h}), \code{conf.low}, \code{conf.high}, \code{half_width},
-the four terms \code{approximation}, \code{sampling}, \code{em_defect} and
-\code{integration}, \code{divergence} (the Kullback-Leibler value used in
-\code{approximation}) and \code{divergence_source}.
+\code{estimate} (a Monte Carlo estimate of \eqn{E_{\hat g} h}), \code{conf.low},
+\code{conf.high}, \code{half_width}, the four terms \code{approximation}, \code{sampling},
+\code{em_defect} and \code{integration}, \code{divergence} (the Kullback-Leibler value
+used in \code{approximation}) and \code{divergence_source}.
 }
 \description{
 Returns the expectation of a function \code{h} under a fitted mixture
@@ -48,13 +48,19 @@ least-squares fit of \code{h} in \eqn{S} under \eqn{(P + \hat g)/2}, and let
   (E_{\hat g} s - P s),}
 and the four terms of the half-width bound these pieces:
 \itemize{
-\item \code{approximation}: \eqn{D (P u^2 + E_{\hat g} u^2)^{1/2}}, where
-\eqn{D = (2\,\mathrm{KL})^{1/2}} bounds twice the Hellinger distance
-between \eqn{f} and \eqn{\hat g}. For a sample fit the Kullback-Leibler
-divergence is estimated from the sample by the Kozachenko-Leonenko
-nearest-neighbour entropy (k = 5) with a correction for the number of
-fitted parameters. For a \code{"kld"} fit it is the held-out estimate stored
-in the fit plus \code{z} standard errors.
+\item \code{approximation}: \eqn{D (P u^2 + E_{\hat g} u^2)^{1/2}} with
+\eqn{D = 2^{1/2} \min\{\mathrm{KL}^{1/2}, 1\}}. This is the inequality
+\eqn{|E_f u - E_{\hat g} u| \le D (E_f u^2 + E_{\hat g} u^2)^{1/2}} of
+Reeves and Pfister (2019, Lemma 31), with \eqn{E_f u^2} replaced by
+\eqn{P u^2}. Dashti and Stuart (2017, Lemma 21) state it with the
+Hellinger distance, defined with the factor 1/2 as in \code{\link[=hellinger_mc]{hellinger_mc()}}:
+\eqn{D} bounds twice that distance. For a sample fit the
+Kullback-Leibler divergence is estimated from the sample by the
+Kozachenko-Leonenko nearest-neighbour entropy (k = 5) with a correction
+for the number of fitted parameters, and set to zero when the estimate is
+negative. For a \code{"kld"} fit it is the held-out estimate stored in the fit
+plus \code{z} standard errors; the sample-fit estimate carries no such
+allowance.
 \item \code{sampling}: \code{z} standard errors of \eqn{P s}.
 \item \code{em_defect}: \eqn{|E_{\hat g} s - P s|}. EM matches these moments at a
 fixed point, so the term is near zero for a converged fit and positive
@@ -63,23 +69,64 @@ when EM stopped at its iteration limit.
 from \code{n_draws} draws of the fit.
 }
 
-The estimate is \eqn{E_{\hat g} s}, which has a closed form because
-\eqn{\hat g r_k} is a weighted Gaussian density, plus the Monte Carlo
-average of \eqn{u} over the draws.
+Here \code{z} is the normal quantile for \code{level}. The estimate is
+\eqn{E_{\hat g} s}, which has a closed form because \eqn{\hat g r_k} is a
+weighted Gaussian density, plus the Monte Carlo average of \eqn{u} over the
+draws, so it is itself a Monte Carlo estimate of \eqn{E_{\hat g} h}. The
+term \code{approximation} is zero when \code{h} lies in \eqn{S}, as the mean and the
+second moments do.
+}
+\section{When the interval can fail}{
 
-Here \code{z} is the normal quantile for \code{level}. The term \code{approximation} is
-zero when \code{h} lies in \eqn{S}; the interval is widest relative to the
-error for indicator functions, which \eqn{S} approximates poorly. The
-sampling term is a normal approximation and the divergence is estimated,
-so the interval is not a guaranteed bound, most of all for small samples.
-In regime \code{"kld"} a direct importance-sampling estimate of \eqn{E_f h}
-is usually narrower; the interval here describes the proxy itself.
+The interval is not a guaranteed bound. The sampling term is a normal
+approximation, and \eqn{P u^2} and the divergence are estimates. The
+inequality needs \eqn{E_f h^2 < \infty}, and the normal approximation
+needs the tails of \code{h} under \eqn{f} to be light enough for the sample
+size. For a bounded \code{h} this holds. For an unbounded \code{h}, such as a
+power of \eqn{x}, on a target with heavy tails, the coverage can fall well
+below \code{level}, and the sample cannot reveal it: a mixture fitted to the
+sample reproduces its tails over the range observed. In a simulation with a
+Student t target on 5 degrees of freedom, 2000 points and
+\eqn{h(x) = x^4}, whose second moment under the target is infinite, 58\% of
+the nominal 95\% intervals covered \eqn{E_f h}.
+
+In regime \code{"kld"} the measure \eqn{P} is the importance batch, so the
+interval is only as good as that batch. A batch that missed part of the
+target's mass, for example a distant mode, gives an interval that can be
+narrow and wrong. The held-out divergence of such a fit is then usually
+large, and the function warns (class \code{proxymix_bound_unreliable}) when it
+exceeds 0.3 nats, the level at which \code{\link[=gmm_fit_quality]{gmm_fit_quality()}} flags a fit. The
+warning cannot be relied on: the held-out draws come from the same
+proposal, so a mode the proposal never reaches is missed by both. In a
+simulation with 3\% of the mass ten standard deviations from the rest, the
+warning fired in about half of the runs whose intervals missed. A proposal
+that covers the whole support of the target is the only safeguard. Fits
+made with \code{adapt = "pmc"} use their final batch, and covered as often as
+fits without it in the same simulations. A direct importance-sampling
+estimate of \eqn{E_f h} from the same
+batch is typically several times narrower; the interval here describes the
+proxy itself.
+
+When \code{h} takes a single value on the sample (or batch) and on all the
+draws, as the indicator of a rare event can, the four terms are zero and
+the data carry no information on where else \code{h} varies. \code{conf.low},
+\code{conf.high} and \code{half_width} are then \code{NA}, with a warning of the same
+class.
+}
+
+\section{Computation}{
 
 The nearest-neighbour step costs order \eqn{n^2} operations when the
 dimension exceeds one, and the entropy estimate degrades as the dimension
-grows. Repeated sample points make the entropy estimate undefined and
-raise an error.
+grows. Repeated sample points, as in rounded data, leave the
+nearest-neighbour entropy undefined. The divergence is then estimated from
+a copy of the sample in which each coordinate moves by a uniform amount
+within half its recording step, taken as the smallest gap between its
+distinct values, so that each recorded value stands for its rounding cell;
+a message says so. This suits a step that is small next to the spread of
+the data. The copy is drawn with the same \code{seed} as the draws from the fit.
 }
+
 \examples{
 set.seed(1)
 x <- matrix(stats::rexp(2000L) - stats::rexp(2000L), ncol = 1L)
@@ -92,13 +139,23 @@ proxy_expectation_bound(
 )
 }
 \references{
+Dashti, M. and Stuart, A. M. (2017). The Bayesian approach to inverse
+problems. In R. Ghanem, D. Higdon and H. Owhadi (Eds.), \emph{Handbook of
+Uncertainty Quantification}, 311--428. Springer.
+\doi{10.1007/978-3-319-12385-1_7}
+
 Hoek, J. van der and Elliott, R. J. (2024). Mixtures of multivariate
-Gaussians. \emph{Stochastic Analysis and Applications}.
+Gaussians. \emph{Stochastic Analysis and Applications}, 42(4), 737--752.
 \doi{10.1080/07362994.2024.2372605}
 
 Kozachenko, L. F. and Leonenko, N. N. (1987). Sample estimate of the
 entropy of a random vector. \emph{Problems of Information Transmission},
 23(2), 95--101.
+
+Reeves, G. and Pfister, H. D. (2019). The replica-symmetric prediction for
+random linear estimation with Gaussian matrices is exact. \emph{IEEE
+Transactions on Information Theory}, 65(4), 2252--2283.
+\doi{10.1109/TIT.2019.2891664}
 }
 \seealso{
 Other diagnostics:

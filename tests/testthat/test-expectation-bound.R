@@ -54,6 +54,123 @@ test_that("a regime-iii fit uses its held-out divergence", {
   expect_true(res$conf.low <= 0 && 0 <= res$conf.high)
 })
 
+## Every term of a one-dimensional sample fit, computed from scratch: a
+## brute-force entropy, weighted least squares by lm.wfit() and closed-form
+## Gaussian moments.
+reference_bound <- function(fit, h, level, n_draws, seed) {
+  xs <- as.numeric(fit@target@samples)
+  n <- length(xs)
+  K <- length(fit@weights)
+  w <- fit@weights
+  mu <- unlist(fit@means)
+  sg <- sqrt(unlist(fit@covariances))
+  y <- withr::with_seed(seed, rgmm(n_draws, fit))[, 1L]
+  dens <- function(t) vapply(seq_len(K), function(k) w[k] * stats::dnorm(t, mu[k], sg[k]), numeric(length(t)))
+  basis <- function(t) {
+    r <- dens(t) / rowSums(dens(t))
+    do.call(cbind, lapply(seq_len(K), function(k) cbind(r[, k], r[, k] * t, r[, k] * t^2)))
+  }
+  hx <- h(matrix(xs))
+  hy <- h(matrix(y))
+  ls <- stats::lm.wfit(rbind(basis(xs), basis(y)), c(hx, hy),
+                       c(rep(1 / n, n), rep(1 / n_draws, n_draws)) / 2)
+  cf <- ls$coefficients
+  sx <- drop(basis(xs) %*% cf)
+  sy <- drop(basis(y) %*% cf)
+  ux <- hx - sx
+  uy <- hy - sy
+  g_s <- sum(vapply(seq_len(K), function(k) {
+    w[k] * sum(cf[3L * (k - 1L) + 1:3] * c(1, mu[k], sg[k]^2 + mu[k]^2))
+  }, numeric(1L)))
+  eps <- vapply(xs, function(t) sort(abs(xs - t))[6L], numeric(1L))
+  entropy <- -digamma(5) + digamma(n) + log(2) + mean(log(eps))
+  kl <- max(0, -entropy - mean(log(rowSums(dens(xs)))) + (3 * K - 1) / n)
+  z <- stats::qnorm(1 - (1 - level) / 2)
+  c(estimate = g_s + mean(uy),
+    approximation = sqrt(2) * min(sqrt(kl), 1) * sqrt(mean(ux^2) + mean(uy^2)),
+    sampling = z * stats::sd(sx) / sqrt(n),
+    em_defect = abs(g_s - mean(sx)),
+    integration = z * stats::sd(uy) / sqrt(n_draws),
+    divergence = kl)
+}
+
+test_that("each term matches a computation from scratch", {
+  x <- withr::with_seed(21, matrix(stats::rexp(600L) - stats::rexp(600L), ncol = 1L))
+  ## Stopped early, so the fit is not at an EM fixed point.
+  fit <- suppressWarnings(
+    fit_em_samples(gmm_target_from_samples(x), N = 2L, seed = 1L, max_iter = 3L)
+  )
+  h <- function(x) stats::plogis(3 * x[, 1L])
+  res <- proxy_expectation_bound(fit, h, level = 0.8, n_draws = 4000L, seed = 7L)
+  ref <- reference_bound(fit, h, level = 0.8, n_draws = 4000L, seed = 7L)
+  cols <- names(ref)
+  expect_equal(unlist(res[1L, cols]), ref, tolerance = 1e-8)
+  ## Every term is active, so none can be dropped unnoticed.
+  expect_true(all(ref[c("approximation", "sampling", "em_defect", "integration",
+                        "divergence")] > 1e-4))
+  ## The estimate agrees with E_ghat h by quadrature, within its Monte Carlo error.
+  eg <- stats::integrate(function(t) h(matrix(t)) * dgmm(matrix(t), fit),
+                         -Inf, Inf)$value
+  expect_lt(abs(res$estimate - eg), 3 * res$integration / stats::qnorm(0.9))
+})
+
+test_that("the divergence factor is capped at its value for KL = 1", {
+  x <- withr::with_seed(22, matrix(stats::rexp(500L) - stats::rexp(500L), ncol = 1L))
+  far <- gmm_fit(weights = c(0.5, 0.5), means = list(4, 6),
+                 covariances = list(matrix(0.5), matrix(0.5)),
+                 target = gmm_target_from_samples(x), regime = "sample")
+  h <- function(x) sin(x[, 1L])
+  res <- proxy_expectation_bound(far, h, n_draws = 3000L, seed = 8L)
+  ref <- reference_bound(far, h, level = 0.95, n_draws = 3000L, seed = 8L)
+  expect_gt(res$divergence, 1)
+  expect_equal(unlist(res[1L, names(ref)]), ref, tolerance = 1e-8)
+})
+
+test_that("a constant function on both point sets gets no interval", {
+  fit <- laplace_fit(n = 500L, N = 2L)
+  expect_warning(
+    res <- proxy_expectation_bound(
+      fit,
+      list(rare = function(x) as.numeric(x[, 1L] > 50), sin = function(x) sin(x[, 1L])),
+      n_draws = 2000L, seed = 9L
+    ),
+    class = "proxymix_bound_unreliable"
+  )
+  expect_true(is.na(res$conf.low[1L]) && is.na(res$conf.high[1L]) &&
+                is.na(res$half_width[1L]))
+  expect_true(all(is.finite(unlist(res[2L, c("conf.low", "conf.high")]))))
+})
+
+test_that("a regime-iii fit above the misfit threshold warns", {
+  fit <- fit_proxymix(banana_target(), N = 2L, regime = "kld",
+                      is_size = 1500L, max_iter = 20L, seed = 1L)
+  meta <- fit@metadata
+  meta$quality$heldout_kld <- 0.5
+  fit@metadata <- meta
+  expect_warning(
+    proxy_expectation_bound(fit, function(x) sin(x[, 1L]), n_draws = 2000L, seed = 4L),
+    class = "proxymix_bound_unreliable"
+  )
+})
+
+test_that("repeated points are spread over their rounding cells", {
+  x <- withr::with_seed(12, matrix(round(stats::rexp(1500L) - stats::rexp(1500L), 1L),
+                                   ncol = 1L))
+  fit <- fit_em_samples(gmm_target_from_samples(x), N = 3L, seed = 1L)
+  expect_message(
+    res <- proxy_expectation_bound(fit, function(x) sin(x[, 1L]),
+                                   n_draws = 5000L, seed = 2L),
+    "repeated points"
+  )
+  expect_match(res$divergence_source, "rounding cells")
+  expect_true(is.finite(res$half_width))
+  xy <- cbind(x, withr::with_seed(13, round(stats::rnorm(1500L), 2L)))
+  sp <- withr::with_seed(14, .dequantise(xy))
+  expect_equal(sp$step, c(0.1, 0.01), tolerance = 1e-12)
+  expect_true(all(abs(sp$x - xy) <= rep(sp$step, each = nrow(xy)) / 2))
+  expect_identical(anyDuplicated(sp$x), 0L)
+})
+
 test_that("the nearest-neighbour distances agree across both search paths", {
   x <- withr::with_seed(5, stats::rnorm(400L))
   expect_equal(.knn_kth_sorted(x, 5L), .knn_kth_brute(matrix(x, ncol = 1L), 5L))
@@ -82,9 +199,13 @@ test_that("unsupported inputs are refused", {
   expect_error(proxy_expectation_bound(fit, function(x) 1), "finite")
   expect_error(proxy_expectation_bound(fit, "sin"), "function")
   expect_error(proxy_expectation_bound(fit, sin, level = 1), "level")
-  tied <- gmm_target_from_samples(matrix(rep(c(-1, 0, 2), each = 40L), ncol = 1L))
-  tied_fit <- gmm_fit(weights = 1, means = list(1/3), covariances = list(matrix(1.5)),
-                      target = tied, regime = "sample")
-  expect_error(proxy_expectation_bound(tied_fit, sin, n_draws = 1000L),
-               "repeated points")
+  const <- gmm_target_from_samples(matrix(c(rep(1, 40L), rep(seq_len(20L), 2L)), ncol = 2L))
+  const_fit <- gmm_fit(weights = 1, means = list(c(1, 10)),
+                       covariances = list(diag(c(1, 30))),
+                       target = const, regime = "sample")
+  expect_error(
+    suppressMessages(proxy_expectation_bound(const_fit, function(x) x[, 2L],
+                                             n_draws = 1000L)),
+    "single value"
+  )
 })

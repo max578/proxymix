@@ -25,13 +25,19 @@
 #'   (E_{\hat g} s - P s),}
 #' and the four terms of the half-width bound these pieces:
 #'
-#' * `approximation`: \eqn{D (P u^2 + E_{\hat g} u^2)^{1/2}}, where
-#'   \eqn{D = (2\,\mathrm{KL})^{1/2}} bounds twice the Hellinger distance
-#'   between \eqn{f} and \eqn{\hat g}. For a sample fit the Kullback-Leibler
-#'   divergence is estimated from the sample by the Kozachenko-Leonenko
-#'   nearest-neighbour entropy (k = 5) with a correction for the number of
-#'   fitted parameters. For a `"kld"` fit it is the held-out estimate stored
-#'   in the fit plus `z` standard errors.
+#' * `approximation`: \eqn{D (P u^2 + E_{\hat g} u^2)^{1/2}} with
+#'   \eqn{D = 2^{1/2} \min\{\mathrm{KL}^{1/2}, 1\}}. This is the inequality
+#'   \eqn{|E_f u - E_{\hat g} u| \le D (E_f u^2 + E_{\hat g} u^2)^{1/2}} of
+#'   Reeves and Pfister (2019, Lemma 31), with \eqn{E_f u^2} replaced by
+#'   \eqn{P u^2}. Dashti and Stuart (2017, Lemma 21) state it with the
+#'   Hellinger distance, defined with the factor 1/2 as in [hellinger_mc()]:
+#'   \eqn{D} bounds twice that distance. For a sample fit the
+#'   Kullback-Leibler divergence is estimated from the sample by the
+#'   Kozachenko-Leonenko nearest-neighbour entropy (k = 5) with a correction
+#'   for the number of fitted parameters, and set to zero when the estimate is
+#'   negative. For a `"kld"` fit it is the held-out estimate stored in the fit
+#'   plus `z` standard errors; the sample-fit estimate carries no such
+#'   allowance.
 #' * `sampling`: `z` standard errors of \eqn{P s}.
 #' * `em_defect`: \eqn{|E_{\hat g} s - P s|}. EM matches these moments at a
 #'   fixed point, so the term is near zero for a converged fit and positive
@@ -39,22 +45,59 @@
 #' * `integration`: `z` Monte Carlo standard errors of \eqn{E_{\hat g} u},
 #'   from `n_draws` draws of the fit.
 #'
-#' The estimate is \eqn{E_{\hat g} s}, which has a closed form because
-#' \eqn{\hat g r_k} is a weighted Gaussian density, plus the Monte Carlo
-#' average of \eqn{u} over the draws.
+#' Here `z` is the normal quantile for `level`. The estimate is
+#' \eqn{E_{\hat g} s}, which has a closed form because \eqn{\hat g r_k} is a
+#' weighted Gaussian density, plus the Monte Carlo average of \eqn{u} over the
+#' draws, so it is itself a Monte Carlo estimate of \eqn{E_{\hat g} h}. The
+#' term `approximation` is zero when `h` lies in \eqn{S}, as the mean and the
+#' second moments do.
 #'
-#' Here `z` is the normal quantile for `level`. The term `approximation` is
-#' zero when `h` lies in \eqn{S}; the interval is widest relative to the
-#' error for indicator functions, which \eqn{S} approximates poorly. The
-#' sampling term is a normal approximation and the divergence is estimated,
-#' so the interval is not a guaranteed bound, most of all for small samples.
-#' In regime `"kld"` a direct importance-sampling estimate of \eqn{E_f h}
-#' is usually narrower; the interval here describes the proxy itself.
+#' @section When the interval can fail:
+#' The interval is not a guaranteed bound. The sampling term is a normal
+#' approximation, and \eqn{P u^2} and the divergence are estimates. The
+#' inequality needs \eqn{E_f h^2 < \infty}, and the normal approximation
+#' needs the tails of `h` under \eqn{f} to be light enough for the sample
+#' size. For a bounded `h` this holds. For an unbounded `h`, such as a
+#' power of \eqn{x}, on a target with heavy tails, the coverage can fall well
+#' below `level`, and the sample cannot reveal it: a mixture fitted to the
+#' sample reproduces its tails over the range observed. In a simulation with a
+#' Student t target on 5 degrees of freedom, 2000 points and
+#' \eqn{h(x) = x^4}, whose second moment under the target is infinite, 58% of
+#' the nominal 95% intervals covered \eqn{E_f h}.
 #'
+#' In regime `"kld"` the measure \eqn{P} is the importance batch, so the
+#' interval is only as good as that batch. A batch that missed part of the
+#' target's mass, for example a distant mode, gives an interval that can be
+#' narrow and wrong. The held-out divergence of such a fit is then usually
+#' large, and the function warns (class `proxymix_bound_unreliable`) when it
+#' exceeds 0.3 nats, the level at which [gmm_fit_quality()] flags a fit. The
+#' warning cannot be relied on: the held-out draws come from the same
+#' proposal, so a mode the proposal never reaches is missed by both. In a
+#' simulation with 3% of the mass ten standard deviations from the rest, the
+#' warning fired in about half of the runs whose intervals missed. A proposal
+#' that covers the whole support of the target is the only safeguard. Fits
+#' made with `adapt = "pmc"` use their final batch, and covered as often as
+#' fits without it in the same simulations. A direct importance-sampling
+#' estimate of \eqn{E_f h} from the same
+#' batch is typically several times narrower; the interval here describes the
+#' proxy itself.
+#'
+#' When `h` takes a single value on the sample (or batch) and on all the
+#' draws, as the indicator of a rare event can, the four terms are zero and
+#' the data carry no information on where else `h` varies. `conf.low`,
+#' `conf.high` and `half_width` are then `NA`, with a warning of the same
+#' class.
+#'
+#' @section Computation:
 #' The nearest-neighbour step costs order \eqn{n^2} operations when the
 #' dimension exceeds one, and the entropy estimate degrades as the dimension
-#' grows. Repeated sample points make the entropy estimate undefined and
-#' raise an error.
+#' grows. Repeated sample points, as in rounded data, leave the
+#' nearest-neighbour entropy undefined. The divergence is then estimated from
+#' a copy of the sample in which each coordinate moves by a uniform amount
+#' within half its recording step, taken as the smallest gap between its
+#' distinct values, so that each recorded value stands for its rounding cell;
+#' a message says so. This suits a step that is small next to the spread of
+#' the data. The copy is drawn with the same `seed` as the draws from the fit.
 #'
 #' @param fit A [gmm_fit] from regime `"sample"` ([fit_em_samples()]) or
 #'   regime `"kld"` ([fit_kld_em()]). A `"kld"` fit must carry a held-out
@@ -69,18 +112,28 @@
 #' @param seed Optional integer seed for the draws from the fit.
 #'
 #' @returns A data frame with one row per function in `h`: `term`,
-#'   `estimate` (\eqn{E_{\hat g} h}), `conf.low`, `conf.high`, `half_width`,
-#'   the four terms `approximation`, `sampling`, `em_defect` and
-#'   `integration`, `divergence` (the Kullback-Leibler value used in
-#'   `approximation`) and `divergence_source`.
+#'   `estimate` (a Monte Carlo estimate of \eqn{E_{\hat g} h}), `conf.low`,
+#'   `conf.high`, `half_width`, the four terms `approximation`, `sampling`,
+#'   `em_defect` and `integration`, `divergence` (the Kullback-Leibler value
+#'   used in `approximation`) and `divergence_source`.
 #' @references
+#' Dashti, M. and Stuart, A. M. (2017). The Bayesian approach to inverse
+#' problems. In R. Ghanem, D. Higdon and H. Owhadi (Eds.), *Handbook of
+#' Uncertainty Quantification*, 311--428. Springer.
+#' \doi{10.1007/978-3-319-12385-1_7}
+#'
 #' Hoek, J. van der and Elliott, R. J. (2024). Mixtures of multivariate
-#' Gaussians. *Stochastic Analysis and Applications*.
+#' Gaussians. *Stochastic Analysis and Applications*, 42(4), 737--752.
 #' \doi{10.1080/07362994.2024.2372605}
 #'
 #' Kozachenko, L. F. and Leonenko, N. N. (1987). Sample estimate of the
 #' entropy of a random vector. *Problems of Information Transmission*,
 #' 23(2), 95--101.
+#'
+#' Reeves, G. and Pfister, H. D. (2019). The replica-symmetric prediction for
+#' random linear estimation with Gaussian matrices is exact. *IEEE
+#' Transactions on Information Theory*, 65(4), 2252--2283.
+#' \doi{10.1109/TIT.2019.2891664}
 #' @family diagnostics
 #' @export
 #' @examples
@@ -130,11 +183,17 @@ proxy_expectation_bound <- function(
 
   # Responsibilities and moment basis at the sample and at draws from the fit -
 
-  y <- if (is.null(seed)) {
-    rgmm(n_draws, fit)
-  } else {
-    withr::with_seed(seed, rgmm(n_draws, fit))
+  ## Draws from the fit, then (sample regime, repeated points only) a copy of
+  ## the sample spread over its rounding cells for the entropy estimate.
+  rand <- function() {
+    y <- rgmm(n_draws, fit)
+    spread <- if (fit@regime == "sample" && anyDuplicated(x) > 0L) {
+      .dequantise(x)
+    }
+    list(y = y, spread = spread)
   }
+  rd <- if (is.null(seed)) rand() else withr::with_seed(seed, rand())
+  y <- rd$y
   parts_x <- gmm_log_unnorm(x, fit@weights, fit@means, fit@covariances)
   lg_x <- logsumexp_rows(parts_x)
   parts_y <- gmm_log_unnorm(y, fit@weights, fit@means, fit@covariances)
@@ -149,15 +208,38 @@ proxy_expectation_bound <- function(
 
   if (fit@regime == "sample") {
     n_par <- K * (1L + p + p * (p + 1L) / 2L) - 1L
-    entropy <- .entropy_knn(x, k = 5L)
-    divergence <- max(0, -entropy - mean(lg_x) + n_par / n)
-    source <- "nearest-neighbour entropy of the sample"
+    if (is.null(rd$spread)) {
+      entropy <- .entropy_knn(x, k = 5L)
+      lg_kl <- lg_x
+      source <- "nearest-neighbour entropy of the sample"
+    } else {
+      x_kl <- rd$spread$x
+      cli::cli_inform(c(
+        "The sample has repeated points; the divergence is estimated after spreading each coordinate uniformly over its rounding cell.",
+        "i" = "Recording step of each coordinate: {signif(rd$spread$step, 3)}."
+      ))
+      entropy <- .entropy_knn(x_kl, k = 5L)
+      lg_kl <- logsumexp_rows(
+        gmm_log_unnorm(x_kl, fit@weights, fit@means, fit@covariances)
+      )
+      source <- "nearest-neighbour entropy of the sample, spread over its rounding cells"
+    }
+    divergence <- max(0, -entropy - mean(lg_kl) + n_par / n)
   } else {
     qual <- fit@metadata$quality
     divergence <- max(0, qual$heldout_kld + z * qual$heldout_kld_se)
     source <- "held-out importance-sampling estimate plus z standard errors"
+    limit <- .kld_limit
+    if (qual$heldout_kld > limit) {
+      cli::cli_warn(c(
+        "The held-out divergence of `fit` is {signif(qual$heldout_kld, 2)} nats, above {limit}.",
+        "i" = "The importance batch may have missed part of the target's mass, and the intervals can then be too narrow."
+      ), class = "proxymix_bound_unreliable")
+    }
   }
-  d_bound <- sqrt(2 * divergence)
+  ## Reeves and Pfister (2019, Lemma 31): |E_f u - E_g u| <=
+  ## (2 (E_f u^2 + E_g u^2))^(1/2) min(KL^(1/2), 1).
+  d_bound <- sqrt(2) * min(sqrt(divergence), 1)
 
   # One row per function -----------------------------------------------------
 
@@ -182,6 +264,9 @@ proxy_expectation_bound <- function(
     integration <- z * stats::sd(u_y) / sqrt(n_draws)
     estimate <- g_s + mean(u_y)
     half_width <- approximation + sampling + em_defect + integration
+    ## A function with one value on both point sets gives four zero terms; the
+    ## data say nothing about where else it varies.
+    if (length(unique(c(h_x, h_y))) == 1L) half_width <- NA_real_
     data.frame(
       term = nm,
       estimate = estimate,
@@ -196,7 +281,16 @@ proxy_expectation_bound <- function(
       divergence_source = source
     )
   })
-  do.call(rbind, rows)
+  out <- do.call(rbind, rows)
+  single <- out$term[is.na(out$half_width)]
+  if (length(single) > 0L) {
+    where <- if (fit@regime == "sample") "sample" else "importance batch"
+    cli::cli_warn(c(
+      "{.val {single}} take{?s/} a single value on the {where} and on the draws from the fit, so no interval is reported.",
+      "i" = "For a rare event, use more draws or a larger sample."
+    ), class = "proxymix_bound_unreliable")
+  }
+  out
 }
 
 #' Check the fit passed to proxy_expectation_bound()
@@ -296,6 +390,26 @@ proxy_expectation_bound <- function(
     fit@weights[k] * c(1, mu, second[pairs])
   })
   unlist(blocks)
+}
+
+#' Spread each coordinate of a sample uniformly over its rounding cell
+#'
+#' The recording step of a coordinate is taken as the smallest gap between its
+#' distinct values, and each value moves by a uniform amount within half of it.
+#' @noRd
+#' @keywords internal
+.dequantise <- function(x) {
+  step <- apply(x, 2L, function(v) {
+    v <- sort(unique(v))
+    if (length(v) < 2L) {
+      cli::cli_abort(
+        "A coordinate of the sample takes a single value, so the nearest-neighbour entropy is undefined."
+      )
+    }
+    min(diff(v))
+  })
+  move <- matrix(stats::runif(length(x), -0.5, 0.5), nrow = nrow(x))
+  list(x = x + sweep(move, 2L, step, `*`), step = unname(step))
 }
 
 #' Kozachenko-Leonenko entropy estimate (nats)

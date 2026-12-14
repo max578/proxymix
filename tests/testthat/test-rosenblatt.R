@@ -108,6 +108,45 @@ test_that("inverse round trips and every coordinate order is uniform", {
   }
 })
 
+test_that("the inverse round trips on well-separated components", {
+  ## Inside one cluster a conditional weight is 1 to machine precision, and
+  ## rounding can put the root on an endpoint of the bracket.
+  g <- gmm(weights = c(0.5, 0.5), means = list(c(0, 0), c(10, 3)),
+           covariances = list(diag(2), diag(2)))
+  x <- withr::with_seed(1, rgmm(2000L, g))
+  expect_equal(gmm_rosenblatt_inverse(gmm_rosenblatt(x, g), g), x,
+               tolerance = 1e-9)
+  row <- rbind(c(0.040339152339242373, 0.0065096828615773513))
+  expect_equal(gmm_rosenblatt(gmm_rosenblatt_inverse(row, g), g), row,
+               tolerance = 1e-12)
+  g_tiny <- gmm(weights = c(1 - 1e-12, 1e-12), means = list(c(0, 0), c(10, 0)),
+                covariances = list(diag(2), diag(2)))
+  x_tiny <- withr::with_seed(2, rgmm(5000L, g_tiny))
+  expect_equal(gmm_rosenblatt_inverse(gmm_rosenblatt(x_tiny, g_tiny), g_tiny),
+               x_tiny, tolerance = 1e-9)
+})
+
+test_that("lower.tail = FALSE gives survival functions with upper-tail precision", {
+  g <- gmm(weights = c(0.5, 0.5), means = list(-1, 2),
+           covariances = list(matrix(1), matrix(0.25)))
+  q <- c(-3, 0, 3, 6, 8, 10)
+  v <- gmm_rosenblatt(matrix(q), g, lower.tail = FALSE)
+  expect_equal(as.numeric(v), pgmm(q, g, lower.tail = FALSE), tolerance = 1e-12)
+  ## Points 8 and 10 lie 12 and 16 sd out: U rounds to 1, 1 - U does not.
+  expect_true(all(gmm_rosenblatt(matrix(q[5:6]), g) == 1))
+  expect_true(all(v > 0))
+  expect_equal(as.numeric(gmm_rosenblatt_inverse(v, g, lower.tail = FALSE)), q,
+               tolerance = 1e-9)
+  g3 <- .g3()
+  x3 <- withr::with_seed(3, rgmm(200L, g3))
+  v3 <- gmm_rosenblatt(x3, g3, order = c(3, 1, 2), lower.tail = FALSE)
+  expect_equal(v3, 1 - gmm_rosenblatt(x3, g3, order = c(3, 1, 2)),
+               tolerance = 1e-12)
+  expect_equal(gmm_rosenblatt_inverse(v3, g3, order = c(3, 1, 2),
+                                      lower.tail = FALSE),
+               x3, tolerance = 1e-6)
+})
+
 test_that("input guards", {
   g <- .g3()
   x <- matrix(0, 2, 3)

@@ -82,6 +82,9 @@
   mixtures and gives the box.
 * `ess_summary()` explains what the effective sample size cannot detect and
   points to the Pareto shape diagnostic of Vehtari et al. (2024).
+* `gmm_intervene()` states that a coordinate causing an intervened one must be
+  placed in `given`. Left free, it makes the result the conditional law, not
+  the interventional one.
 
 # proxymix 0.17.0
 

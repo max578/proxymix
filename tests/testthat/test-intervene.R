@@ -184,3 +184,26 @@ test_that("intervene / counterfactual validate their coordinate arguments", {
     "observed"
   )
 })
+
+test_that("a confounder must be in given: left free, do() returns the conditional law", {
+  ## X -> T -> Y and X -> Y: X ~ N(0, 1), T = a X + e, Y = b T + c X + e'.
+  a <- 0.8
+  b <- 1
+  c <- 2
+  var_t <- a^2 + 1
+  cov_yt <- b * var_t + c * a
+  cov_yx <- b * a + c
+  var_y <- (b * a + c)^2 + b^2 + 1
+  S <- matrix(c(var_y,  cov_yt, cov_yx,
+                cov_yt, var_t,  a,
+                cov_yx, a,      1), nrow = 3L, byrow = TRUE)
+  g <- gmm(weights = 1, means = list(c(0, 0, 0)), covariances = list(S))
+
+  free <- gmm_intervene(g, do = c(NA, 1, NA))
+  expect_equal(.y_mean(free), cov_yt / var_t, tolerance = 1e-6)
+  expect_equal(free@means[[1]][2], a / var_t, tolerance = 1e-6)
+
+  ## back-door: E[X] = 0 and the do-mean is linear in x, so x = 0 gives it
+  adjusted <- gmm_intervene(g, do = c(NA, 1, NA), given = c(NA, NA, 0))
+  expect_equal(.y_mean(adjusted), b, tolerance = 1e-6)
+})

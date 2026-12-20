@@ -1,4 +1,4 @@
-# expectation_bound.R -- Interval for an expectation under the target, centred
+# expectation_interval.R -- Interval for an expectation under the target, centred
 # at the expectation under a fitted Gaussian-mixture proxy.
 #
 # The half-width is the sum of four terms: an approximation term (a divergence
@@ -69,7 +69,7 @@
 #' interval is only as good as that batch. A batch that missed part of the
 #' target's mass, for example a distant mode, gives an interval that can be
 #' narrow and wrong. The held-out divergence of such a fit is then usually
-#' large, and the function warns (class `proxymix_bound_unreliable`) when it
+#' large, and the function warns (class `proxymix_interval_unreliable`) when it
 #' exceeds 0.3 nats, the level at which [gmm_fit_quality()] flags a fit. The
 #' warning cannot be relied on: the held-out draws come from the same
 #' proposal, so a mode the proposal never reaches is missed by both. In a
@@ -139,13 +139,13 @@
 #' set.seed(1)
 #' x <- matrix(stats::rexp(2000L) - stats::rexp(2000L), ncol = 1L)
 #' fit <- fit_em_samples(gmm_target_from_samples(x), N = 3L, seed = 1L)
-#' proxy_expectation_bound(
+#' proxy_expectation_interval(
 #'   fit,
 #'   list(sin = function(x) sin(x[, 1L]), logistic = function(x) plogis(2 * x[, 1L])),
 #'   n_draws = 20000L,
 #'   seed = 2L
 #' )
-proxy_expectation_bound <- function(
+proxy_expectation_interval <- function(
   fit,
   h,
   level = 0.95,
@@ -233,7 +233,7 @@ proxy_expectation_bound <- function(
       cli::cli_warn(c(
         "The held-out divergence of `fit` is {signif(qual$heldout_kld, 2)} nats, above {limit}.",
         "i" = "The importance batch may have missed part of the target's mass, and the intervals can then be too narrow."
-      ), class = "proxymix_bound_unreliable")
+      ), class = "proxymix_interval_unreliable")
     }
   }
   ## Reeves and Pfister (2019, Lemma 31): |E_f u - E_g u| <=
@@ -287,12 +287,12 @@ proxy_expectation_bound <- function(
     cli::cli_warn(c(
       "{.val {single}} take{?s/} a single value on the {where} and on the draws from the fit, so no interval is reported.",
       "i" = "For a rare event, use more draws or a larger sample."
-    ), class = "proxymix_bound_unreliable")
+    ), class = "proxymix_interval_unreliable")
   }
   out
 }
 
-#' Check the fit passed to proxy_expectation_bound()
+#' Check the fit passed to proxy_expectation_interval()
 #' @noRd
 #' @keywords internal
 .check_bound_fit <- function(fit) {

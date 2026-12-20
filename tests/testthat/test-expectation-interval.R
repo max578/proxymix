@@ -1,4 +1,4 @@
-## proxy_expectation_bound(): interval for E_f h around E_ghat h.
+## proxy_expectation_interval(): interval for E_f h around E_ghat h.
 
 laplace_fit <- function(n = 2000L, N = 3L) {
   x <- withr::with_seed(11, matrix(stats::rexp(n) - stats::rexp(n), ncol = 1L))
@@ -12,7 +12,7 @@ test_that("the intervals of a sample fit cover expectations found by quadrature"
     logistic = function(x) stats::plogis(2 * x[, 1L]),
     bump = function(x) exp(-(x[, 1L] - 0.5)^2)
   )
-  res <- proxy_expectation_bound(fit, hl, n_draws = 20000L, seed = 2L)
+  res <- proxy_expectation_interval(fit, hl, n_draws = 20000L, seed = 2L)
   truth <- vapply(hl, function(f) {
     stats::integrate(function(t) f(matrix(t, ncol = 1L)) * 0.5 * exp(-abs(t)),
                      -Inf, Inf)$value
@@ -27,7 +27,7 @@ test_that("the intervals of a sample fit cover expectations found by quadrature"
 
 test_that("functions in the moment span carry no approximation or integration term", {
   fit <- laplace_fit()
-  res <- proxy_expectation_bound(
+  res <- proxy_expectation_interval(
     fit,
     list(x = function(x) x[, 1L], x2 = function(x) x[, 1L]^2),
     n_draws = 5000L,
@@ -45,7 +45,7 @@ test_that("a regime-iii fit uses its held-out divergence", {
   fit <- fit_proxymix(banana_target(), N = 2L, regime = "kld",
                       is_size = 1500L, max_iter = 20L, seed = 1L)
   q <- fit@metadata$quality
-  res <- proxy_expectation_bound(fit, function(x) sin(x[, 1L]),
+  res <- proxy_expectation_interval(fit, function(x) sin(x[, 1L]),
                                  n_draws = 5000L, seed = 4L)
   expect_equal(res$divergence,
                max(0, q$heldout_kld + stats::qnorm(0.975) * q$heldout_kld_se))
@@ -101,7 +101,7 @@ test_that("each term matches a computation from scratch", {
     fit_em_samples(gmm_target_from_samples(x), N = 2L, seed = 1L, max_iter = 3L)
   )
   h <- function(x) stats::plogis(3 * x[, 1L])
-  res <- proxy_expectation_bound(fit, h, level = 0.8, n_draws = 4000L, seed = 7L)
+  res <- proxy_expectation_interval(fit, h, level = 0.8, n_draws = 4000L, seed = 7L)
   ref <- reference_bound(fit, h, level = 0.8, n_draws = 4000L, seed = 7L)
   cols <- names(ref)
   expect_equal(unlist(res[1L, cols]), ref, tolerance = 1e-8)
@@ -120,7 +120,7 @@ test_that("the divergence factor is capped at its value for KL = 1", {
                  covariances = list(matrix(0.5), matrix(0.5)),
                  target = gmm_target_from_samples(x), regime = "sample")
   h <- function(x) sin(x[, 1L])
-  res <- proxy_expectation_bound(far, h, n_draws = 3000L, seed = 8L)
+  res <- proxy_expectation_interval(far, h, n_draws = 3000L, seed = 8L)
   ref <- reference_bound(far, h, level = 0.95, n_draws = 3000L, seed = 8L)
   expect_gt(res$divergence, 1)
   expect_equal(unlist(res[1L, names(ref)]), ref, tolerance = 1e-8)
@@ -129,12 +129,12 @@ test_that("the divergence factor is capped at its value for KL = 1", {
 test_that("a constant function on both point sets gets no interval", {
   fit <- laplace_fit(n = 500L, N = 2L)
   expect_warning(
-    res <- proxy_expectation_bound(
+    res <- proxy_expectation_interval(
       fit,
       list(rare = function(x) as.numeric(x[, 1L] > 50), sin = function(x) sin(x[, 1L])),
       n_draws = 2000L, seed = 9L
     ),
-    class = "proxymix_bound_unreliable"
+    class = "proxymix_interval_unreliable"
   )
   expect_true(is.na(res$conf.low[1L]) && is.na(res$conf.high[1L]) &&
                 is.na(res$half_width[1L]))
@@ -148,8 +148,8 @@ test_that("a regime-iii fit above the misfit threshold warns", {
   meta$quality$heldout_kld <- 0.5
   fit@metadata <- meta
   expect_warning(
-    proxy_expectation_bound(fit, function(x) sin(x[, 1L]), n_draws = 2000L, seed = 4L),
-    class = "proxymix_bound_unreliable"
+    proxy_expectation_interval(fit, function(x) sin(x[, 1L]), n_draws = 2000L, seed = 4L),
+    class = "proxymix_interval_unreliable"
   )
 })
 
@@ -158,7 +158,7 @@ test_that("repeated points are spread over their rounding cells", {
                                    ncol = 1L))
   fit <- fit_em_samples(gmm_target_from_samples(x), N = 3L, seed = 1L)
   expect_message(
-    res <- proxy_expectation_bound(fit, function(x) sin(x[, 1L]),
+    res <- proxy_expectation_interval(fit, function(x) sin(x[, 1L]),
                                    n_draws = 5000L, seed = 2L),
     "repeated points"
   )
@@ -189,22 +189,22 @@ test_that("the entropy estimate is close to the Gaussian entropy", {
 test_that("unsupported inputs are refused", {
   fit <- laplace_fit(n = 500L, N = 2L)
   g <- gmm(weights = 1, means = list(0), covariances = list(matrix(1)))
-  expect_error(proxy_expectation_bound(g, sin), "gmm_fit")
+  expect_error(proxy_expectation_interval(g, sin), "gmm_fit")
   moment_fit <- gmm_fit(weights = 1, means = list(0),
                         covariances = list(matrix(1)), regime = "moment")
-  expect_error(proxy_expectation_bound(moment_fit, sin), "regime")
+  expect_error(proxy_expectation_interval(moment_fit, sin), "regime")
   no_val <- fit_kld_em(banana_target(), N = 2L, is_size = 1000L,
                        max_iter = 10L, seed = 1L, validation_size = 0L)
-  expect_error(proxy_expectation_bound(no_val, sin), "held-out")
-  expect_error(proxy_expectation_bound(fit, function(x) 1), "finite")
-  expect_error(proxy_expectation_bound(fit, "sin"), "function")
-  expect_error(proxy_expectation_bound(fit, sin, level = 1), "level")
+  expect_error(proxy_expectation_interval(no_val, sin), "held-out")
+  expect_error(proxy_expectation_interval(fit, function(x) 1), "finite")
+  expect_error(proxy_expectation_interval(fit, "sin"), "function")
+  expect_error(proxy_expectation_interval(fit, sin, level = 1), "level")
   const <- gmm_target_from_samples(matrix(c(rep(1, 40L), rep(seq_len(20L), 2L)), ncol = 2L))
   const_fit <- gmm_fit(weights = 1, means = list(c(1, 10)),
                        covariances = list(diag(c(1, 30))),
                        target = const, regime = "sample")
   expect_error(
-    suppressMessages(proxy_expectation_bound(const_fit, function(x) x[, 2L],
+    suppressMessages(proxy_expectation_interval(const_fit, function(x) x[, 2L],
                                              n_draws = 1000L)),
     "single value"
   )

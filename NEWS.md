@@ -46,11 +46,11 @@
 
 ### New features
 
-* `proxy_expectation_bound()` returns the expectation of a function under a
+* `proxy_expectation_interval()` returns the expectation of a function under a
   sample fit or a regime-iii fit, with an interval for its expectation under the
   target. The half-width is the sum of an approximation term, a sampling term,
   the distance of the fit from an EM fixed point and a Monte Carlo term, each
-  reported. It warns, with class `proxymix_bound_unreliable`, when the held-out
+  reported. It warns, with class `proxymix_interval_unreliable`, when the held-out
   divergence of a regime-iii fit exceeds 0.3 nats, and reports no interval for a
   function that takes one value at every point. Repeated sample points, as in
   rounded data, are spread over their rounding cells for the divergence estimate.

@@ -1,16 +1,18 @@
-## Update: proxymix 0.17.0
+## Update: proxymix 0.18.0
 
-This version adds a fit to a distribution known only through its
-characteristic function, with bounds on the Kolmogorov distance, changes
-the default bandwidth of `from_kde()` to a plug-in rule, and corrects four
-defects (see NEWS.md).
+This version adds an interval for an expectation under the target from a
+fitted mixture and the Rosenblatt transform of a mixture with its inverse. It
+raises the default iteration limits of the EM fits, which ended some fits
+early, makes the moment regime return a mixture with exactly the target's mean
+and covariance, replaces the stopping rule of the adaptive importance sampler,
+and corrects three defects (see NEWS.md).
 
 ## Test environments
 
 * local: macOS 26.7 (Apple silicon), R 4.6.1
-* win-builder: Windows, R-devel (2026-10-21 r90733 ucrt)
-* R-hub: Ubuntu 24.04, R-devel (2026-10-20 r90728)
-* R-hub: Ubuntu 26.04 (ubuntu-next), R 4.6.2 RC (2026-10-21 r90732)
+* win-builder: Windows, R-devel (2026-12-12 r91071 ucrt)
+* R-hub: Ubuntu 26.04.1 LTS, R-devel (2026-12-12 r91071)
+* R-hub: Ubuntu 26.04.1 LTS (ubuntu-next), R 4.6.2 Patched (2026-12-02 r91071)
 
 ## R CMD check results
 
@@ -18,13 +20,12 @@ defects (see NEWS.md).
 
 ## Comments
 
-* Examples run in about 5 s in total. The slowest single example takes
-  about 1.3 s.
-* The thirteen vignettes build in about 32 s. Longer versions that compare
-  the package with other methods are published only on the package website
-  and are excluded from the build.
+* Examples run in about 4 s in total on a local machine. The slowest single
+  example takes about 0.7 s.
+* The thirteen vignettes build in about 40 s on a local machine. Longer
+  versions that compare the package with other methods are published only on
+  the package website and are excluded from the build.
 * The tests, the characteristic-function examples and their vignette use
-  one BLAS thread (through RhpcBLASctl, now suggested), and the tests run on
-  at most two workers. On the two R-hub Linux checks the tests used CPU time
-  about 2.0 times elapsed time.
+  one BLAS thread (through RhpcBLASctl), and the tests run on at most two
+  workers.
 * No package on CRAN depends on, imports or suggests proxymix.

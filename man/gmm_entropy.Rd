@@ -23,7 +23,8 @@ scalar. For \code{order = "shannon"}, a list with components \code{mc} (the esti
 }
 \description{
 Computes the order-2 Renyi entropy (the default) or the Shannon differential
-entropy of a Gaussian mixture. The quadratic (order-2) Renyi entropy \eqn{H_2(g) = -\log \int g(x)^2 \, dx} is available in
+entropy of a Gaussian mixture. These are different quantities: to compare
+with a published Shannon entropy, use \code{order = "shannon"}. The quadratic (order-2) Renyi entropy \eqn{H_2(g) = -\log \int g(x)^2 \, dx} is available in
 closed form, because \eqn{\int g^2} is a finite sum of Gaussian-density
 evaluations. Shannon entropy has no closed form for a mixture (the integrand
 carries the logarithm of a sum) and is estimated by Monte Carlo, reported
@@ -54,6 +55,7 @@ Other diagnostics:
 \code{\link[=gmm_mutual_information]{gmm_mutual_information()}},
 \code{\link[=hellinger_mc]{hellinger_mc()}},
 \code{\link[=kld_trace]{kld_trace()}},
+\code{\link[=proxy_expectation_interval]{proxy_expectation_interval()}},
 \code{\link[=proxy_functional_ci]{proxy_functional_ci()}}
 }
 \concept{diagnostics}

@@ -31,8 +31,9 @@ or one of the strings \code{"all"}, \code{"none"}, \code{"optimal"}.}
 
 \item{t1, t0}{The treated and control treatment values. Default the treatment levels observed at fit time (\code{model@treatment_levels}); a value matching neither observed level aborts.}
 
-\item{exclude_low_overlap}{Logical -- drop overlap-flagged units from the
-average (and report the count). Default \code{TRUE}.}
+\item{exclude_low_overlap}{Logical -- drop the units that \code{\link[=proxy_overlap]{proxy_overlap()}}
+flags from the average (and report the count). Default \code{TRUE}. When every
+unit is flagged, \code{policy_value} is \code{NaN}.}
 }
 \value{
 A one-row \link[data.table:data.table]{data.table::data.table} with columns \code{policy_value},

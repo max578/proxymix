@@ -109,6 +109,16 @@ hellinger_mc <- function(fit, n_mc = 5000L, seed = NULL) {
 #' Validation-side numbers (`validation_*`) are populated only when the
 #' fit was called with `validation_size > 0`.
 #'
+#' The effective sample size depends on the second moment of the weights
+#' only. A small `ess_relative` therefore flags trouble, but a large one does
+#' not rule out a heavy right tail of the weights. Learning-theory bounds for
+#' unbounded losses ask for a moment above the second (Vapnik, 2000, Section
+#' 3.4). The estimated Pareto shape \eqn{\hat k} of the largest weights
+#' checks that tail directly (Vehtari et al., 2024); values above 0.7 mark
+#' an unreliable estimate. It can be computed from the log weights of the
+#' final batch, `fit@diagnostics$is_log_weights`, with
+#' `posterior::pareto_khat()` or `loo::psis()`.
+#'
 #' @param fit A [gmm_fit].
 #'
 #' @returns A list of numeric scalars (or `NA`s where not applicable), plus a
@@ -117,6 +127,13 @@ hellinger_mc <- function(fit, n_mc = 5000L, seed = NULL) {
 #'   data-derived working box (so `support_fraction` reflects only that finite
 #'   region and the target tail beyond it was not sampled). The finite box
 #'   itself is recorded in `fit@diagnostics$working_bounds`.
+#' @references
+#'   Vapnik, V. N. (2000) *The Nature of Statistical Learning Theory*,
+#'   2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
+#'
+#'   Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024)
+#'   Pareto smoothed importance sampling. *Journal of Machine Learning
+#'   Research* 25(72), 1--58.
 #' @family diagnostics
 #' @export
 #' @examples
@@ -164,11 +181,12 @@ ess_summary <- function(fit) {
 #'
 #' Downstream verbs read the same certificate and raise a one-shot
 #' advisory (class `proxymix_low_quality`) when the source fit is flagged. A
-#' fit is flagged when it did not converge, when it is degenerate (fewer
-#' effective importance draws than `min_ess`, or, for an EM fit to samples,
-#' a component that collapsed onto a few samples; see [fit_em_samples()]), or
-#' when its held-out KL
-#' divergence `heldout_kld` exceeds 0.3 nats. A fit made with
+#' fit is flagged when it did not converge, when it is degenerate, or when its
+#' held-out KL divergence `heldout_kld` exceeds 0.3 nats. A [fit_kld_em()] fit
+#' is degenerate when it has fewer effective importance draws than `min_ess`,
+#' or when `heldout_kld` is clearly below zero, which shows that the proposal
+#' missed part of the target. A [fit_em_samples()] fit is degenerate when a
+#' component collapsed onto a few samples. A fit made with
 #' `validation_size = 0` has no held-out estimate, and is flagged when
 #' `kld_approx` exceeds 0.3. That fallback misses a proxy wider than the
 #' target, because such a proxy can keep `kld_approx` below 0.3 while its KL
@@ -181,7 +199,7 @@ ess_summary <- function(fit) {
 #' @returns A list with elements `regime`, `converged`, `degenerate`,
 #'   `ess`, `ess_relative`, `min_component_ess`, `max_weight`,
 #'   `support_fraction`, `kld_final`, `kld_approx`, `validation_gap`, and
-#'   `heldout_kld` (fields not applicable to the regime are `NA`), or `NULL`
+#'   `heldout_kld`, `heldout_kld_se` (fields not applicable to the regime are `NA`), or `NULL`
 #'   for a mixture that was never fitted (e.g. built directly with [gmm()]).
 #'   A certificate produced by an operator over several operands has
 #'   `regime = "composite"`, the conservative worst-case value of each numeric field across the
@@ -193,7 +211,10 @@ ess_summary <- function(fit) {
 #'   the KL divergence from the target to the proxy estimated on the
 #'   validation draws. For a target with an unknown normalising constant it
 #'   is `validation_kld` minus a log normalising constant estimated from the
-#'   same draws. `kld_approx` is half the importance-weighted variance of
+#'   same draws, so its error includes that of the constant: it can read
+#'   below zero on a close fit, and `heldout_kld_se` is its standard error,
+#'   usually much larger than `validation_mc_se`. To compare fits to one
+#'   target, use `validation_kld` on a shared seed. `kld_approx` is half the importance-weighted variance of
 #'   `log f - log g` over the fitting draws. It approximates the KL
 #'   divergence only when the proxy is close to the target, and it does not
 #'   depend on the target's normalising constant. Both are `NA` outside

@@ -100,6 +100,7 @@ test_that("a well-posed fit records no collapse and no decrease", {
 })
 
 test_that("select_N reports collapse per candidate and warns only for the chosen fit", {
+  skip_on_cran()
   x <- withr::with_seed(5, rbind(
     matrix(stats::rnorm(300, mean = -4), ncol = 2),
     matrix(stats::rnorm(300, mean = 4), ncol = 2)

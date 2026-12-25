@@ -13,6 +13,7 @@ Arabie
 Ardia
 Athey
 Attias
+Automatica
 Ax
 Azzalini
 BayesianTools
@@ -49,8 +50,10 @@ Cornuet
 Crump
 DEoptim
 DEzs
+Dashti
 Dehejia
 Devroye
+Diebold
 Diggle
 Dijk
 Donut
@@ -69,6 +72,7 @@ FNN
 FlexMix
 FloatBarrier
 Fraley
+Frisch
 G0
 GMM
 Gabry
@@ -76,6 +80,7 @@ Gelman
 GenSA
 Generalized
 Genz
+Ghanem
 Gorman
 Govaert
 Grambsch
@@ -88,6 +93,7 @@ Gubian
 Guillin
 Guo
 Gurewitz
+Hanebeck
 Hartig
 Hastie
 Hayfield
@@ -95,6 +101,8 @@ Heckman
 Hellinger
 Helske
 Henningsen
+Hesterberg
+Higdon
 Himmelblau
 Himmelblau's
 Hoek
@@ -114,6 +122,7 @@ INLA's
 Imai
 Imbens
 Interventional
+Ivanov
 Jaynes
 Jolliffe
 KDE
@@ -128,6 +137,7 @@ Kennard
 Kenward
 KernSmooth
 KernSmooth's
+Kiefer
 Killick
 Klaassen
 Kleiber
@@ -140,6 +150,7 @@ Kurz
 Köll
 Künzel
 LOD
+LaLonde
 Laan
 Lafferty
 LeDell
@@ -178,12 +189,14 @@ ORCID
 Optimisers
 Ostermeier
 Oudshoorn
+Owhadi
 PLoS
 Paciorek
 Pelaez
 Perpinan
 Perpiñán
 Petris
+Pfister
 Pinsker's
 Polley
 Presmanes
@@ -197,6 +210,7 @@ Regularization
 Renyi
 Riddell
 Roeder
+Rosenblatt
 Rosenbrock
 Runnalls
 Rényi
@@ -223,6 +237,7 @@ Stögbauer
 Suomela
 SuperLearner
 TRANSfer
+Tay
 Technometrics
 Therneau
 Tibshirani
@@ -233,9 +248,11 @@ Tsamardinos
 Turek
 Unnormalised
 Valpine
+Vapnik
 Varadhan
 Veaux
 Vectorisation
+Vehtari
 Venables
 Visualization
 Vrugt
@@ -243,8 +260,10 @@ Wagenmakers
 Wahba
 Wasserman
 Windover
+Wolfowitz
 Xekalaki
 Xiang
+Yao
 Yeredor
 Yu
 Zeileis
@@ -288,9 +307,11 @@ donut's
 downscaling
 dx
 e90081
+edn
 eigendecompose
 eigendecomposition
 entropies
+eqs
 equalities
 equivariance
 ergodic

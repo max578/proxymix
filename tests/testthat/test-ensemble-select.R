@@ -78,3 +78,28 @@ test_that("select_N's sample arm agrees with mclust's BIC choice", {
   pick <- which(bicm == max(bicm, na.rm = TRUE), arr.ind = TRUE)
   expect_equal(sel$best_n, as.integer(rownames(bicm)[pick[1L, "row"]]))
 })
+
+test_that("weighted EM ignores the weight scale and the splitting of a draw", {
+  ## Frisch and Hanebeck (2021, eqs. 1-4): weights enter the M-step only, so
+  ## multiplying every weight by a constant, or replacing a draw of weight
+  ## 2w by two coincident draws of weight w, leaves the update unchanged.
+  set.seed(11L)
+  x <- matrix(c(stats::rnorm(60L, -2), stats::rnorm(60L, 2)), ncol = 1L)
+  W <- stats::runif(nrow(x))
+  W <- W / sum(W)
+  init <- gmm(
+    weights = c(0.5, 0.5),
+    means = list(-1, 1),
+    covariances = list(matrix(1), matrix(1))
+  )
+  base <- proxymix:::.em_weighted(x, W, init, max_iter = 5L)
+  scaled <- proxymix:::.em_weighted(x, 7 * W, init, max_iter = 5L)
+  x_split <- rbind(x, x[1L, , drop = FALSE])
+  W_split <- c(W[1L] / 2, W[-1L], W[1L] / 2)
+  split <- proxymix:::.em_weighted(x_split, W_split, init, max_iter = 5L)
+  for (other in list(scaled, split)) {
+    expect_equal(other@weights, base@weights, tolerance = 1e-12)
+    expect_equal(other@means, base@means, tolerance = 1e-12)
+    expect_equal(other@covariances, base@covariances, tolerance = 1e-12)
+  }
+})

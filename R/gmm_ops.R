@@ -276,11 +276,11 @@ gmm_conditionalise <- function(g, given) {
 #' @export
 #' @examples
 #' p <- gmm(weights = c(0.5, 0.5),
-#'          means = list(c(-1, 0), c(1, 0)),
+#'          means = list(c(-2, 0), c(2, 0)),
 #'          covariances = list(diag(2), diag(2)))
 #' q <- gmm(weights = 1,
 #'          means = list(c(0, 0)),
-#'          covariances = list(diag(2) * 2))
+#'          covariances = list(diag(2) * 5))
 #' gmm_kld(p, q, n_mc = 500L)
 gmm_kld <- function(p, q, n_mc = 5000L, variational = TRUE) {
   if (!S7::S7_inherits(p, gmm) || !S7::S7_inherits(q, gmm)) {
@@ -321,6 +321,13 @@ gmm_kld <- function(p, q, n_mc = 5000L, variational = TRUE) {
     num <- log(rowSums(matrix(rep(pi_p, each = Kp), nrow = Kp) * exp(-kl_pp)))
     den <- log(rowSums(matrix(rep(pi_q, each = Kp), nrow = Kp) * exp(-kl_pq)))
     var_est <- sum(pi_p * (num - den))
+    if (var_est < 0) {
+      cli::cli_warn(
+        c("The variational approximation is negative ({signif(var_est, 3)}), which no divergence can be.",
+          "i" = "It is reliable only for well-separated components. Use {.field mc}."),
+        class = "proxymix_negative_variational"
+      )
+    }
   }
 
   list(mc = mc, mc_se = mc_se, variational = var_est, n_mc = n_mc)

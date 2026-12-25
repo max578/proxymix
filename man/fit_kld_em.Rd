@@ -10,7 +10,7 @@ fit_kld_em(
   proposal = NULL,
   is_size = 5000L,
   init = NULL,
-  max_iter = 100L,
+  max_iter = 1000L,
   tol = 1e-05,
   ridge_eps = 1e-06,
   min_ess = 50,
@@ -40,23 +40,40 @@ declares a bounded or one-sided \code{support}, otherwise a multivariate-t with
 \code{df = 5} in \code{target@n_dim} dimensions. The automatic choice is announced
 with a one-line message so it is never silent.}
 
-\item{is_size}{Number of importance-sampling draws used for fitting.}
+\item{is_size}{Number of importance-sampling draws used for fitting. A fit
+depends on these draws and on its local optimum. To compare two routes or
+proposals, use several seeds. With \code{adapt = "pmc"} the last batch has
+four times this size.}
 
 \item{init}{A \link{gmm} initialisation, or \code{NULL} to use a kmeans pass on
 the importance-resampled draws.}
 
-\item{max_iter}{Maximum number of EM iterations.}
+\item{max_iter}{Maximum number of EM iterations. The fit stops earlier when
+it meets \code{tol}, and \code{converged} is \code{FALSE} if it does not. With
+\code{adapt = "pmc"} the fit stops when the relative change in the objective
+within one batch falls below \code{tol}, or when the gain over the fit 20
+batches earlier, measured on fresh draws and averaged over 20 batches, is
+under half its standard error. Either stop is followed by one last batch
+of \code{4 * is_size} draws, fitted without further refreshes of the proposal;
+the diagnostics come from that batch.}
 
 \item{tol}{Convergence tolerance on the relative change in the
 importance-weighted EM objective \verb{Q(theta) = sum_n W_n log g(x_n)}.
 \code{Q} is invariant to the target's normalising constant, so the
 stopping rule behaves identically for normalised and unnormalised
 targets (the importance-sampled KLD estimate carries an additive
-\verb{log Z(f)} offset and is therefore never used for stopping).}
+\verb{log Z(f)} offset and is therefore never used for stopping). With evenly
+spaced points in one dimension, \code{1e-7} gives a closer fit: see the
+section on one-dimensional fits.}
 
 \item{ridge_eps}{Relative ridge. At every M-step, \code{ridge_eps} times
 each coordinate's variance under the target is added to that
-coordinate's diagonal entry of each component covariance.}
+coordinate's diagonal entry of each component covariance.
+A positive \code{ridge_eps} keeps the fitted likelihood bounded. Without a
+floor on the covariances the likelihood of a Gaussian mixture on a
+finite sample is unbounded, since one component can shrink onto a
+single point (Kiefer and Wolfowitz, 1956; Day, 1969; Vapnik, 2000,
+pp. 26--27).}
 
 \item{min_ess}{Minimum effective sample size below which the fit is
 flagged as degenerate: a classed warning (\code{proxymix_low_ess}) is
@@ -84,7 +101,9 @@ is precise. The default \code{NULL} draws batches of \code{is_size} until the
 standard error is at most a tenth of the estimate (at most 0.001 when
 the estimate is below 0.01), stopping at \code{10 * is_size} draws. When the
 target's normalising constant is unknown, the goal is a standard error
-of 0.001. A number draws exactly that many; \code{0L} skips validation.}
+of 0.001 for \code{validation_kld}. That goal does not bound \code{heldout_kld},
+whose error is also that of the estimated constant: see \code{heldout_kld_se}.
+A number draws exactly that many; \code{0L} skips validation.}
 
 \item{validation_proposal}{Optional \link{is_proposal} for the validation
 sample. Defaults to the same proposal used for fitting.}
@@ -115,7 +134,9 @@ iterate's covariances inside the refreshed proposal. Default \code{1.5}.}
 (see \code{\link[=gmm_anneal_path]{gmm_anneal_path()}}) replaces the kmeans initialisation: components
 are annealed from a high temperature down to one on the importance-weighted
 draws, and the resulting parameters seed the (unchanged) cold KLD-EM loop.
-This attacks the local-optima sensitivity of cold EM. Defaults to \code{FALSE}.}
+This attacks the local-optima sensitivity of cold EM. Defaults to \code{FALSE}.
+It is worth trying in one dimension, with the default \code{tol}: see the
+section on one-dimensional fits.}
 
 \item{temp_schedule}{Optional numeric vector of descending temperatures for
 the annealing warm-start. \code{NULL} (the default) uses a geometric schedule
@@ -129,10 +150,12 @@ mixture is post-processed by \code{\link[=gmm_canonicalise]{gmm_canonicalise()}}
 A \link{gmm_fit} with \code{regime = "kld"}. The diagnostics list
 contains, among others, \code{kld_trace}, \code{kld_final} (in-sample),
 \code{kld_is_shifted}, \code{kld_final_absolute} (when computable), \code{ess},
-\code{ess_relative} (\code{ess / is_size}), \code{max_weight}, \code{support_fraction},
+\code{ess_relative} (\code{ess} divided by the number of draws in the final
+batch), \code{max_weight}, \code{support_fraction},
 \code{mc_se_kld}, \code{validation_kld} (held-out), \code{validation_ess},
-\code{validation_max_weight}, and \code{heldout_kld}, the held-out estimate of the
-KL divergence that \code{\link[=gmm_fit_quality]{gmm_fit_quality()}} describes.
+\code{validation_max_weight}, \code{heldout_kld}, the held-out estimate of the KL
+divergence that \code{\link[=gmm_fit_quality]{gmm_fit_quality()}} describes, and \code{heldout_kld_se}, its
+standard error.
 }
 \description{
 Implements regime (iii) of Hoek and Elliott (2024). Minimises
@@ -162,9 +185,19 @@ out toward the target instead of freezing; and convergence is only
 accepted on an adapted batch, so a run that stabilises on the original
 proposal's draw is refreshed at least once before it is allowed to
 stop. The scheme is the mixture population-Monte-Carlo idea of Cappé
-et al. (2008) with the defensive-mixture safeguard of Owen and Zhou
-(2000); it re-draws rather than recycles batches (compare the adaptive
-multiple importance sampling of Cornuet et al., 2012).
+et al. (2008) with the defensive-mixture safeguard of Hesterberg (1995)
+and Owen and Zhou (2000). Each refresh draws a new batch and discards the
+old one; the adaptive multiple importance sampling of Cornuet et al. (2012)
+keeps and reweights earlier batches instead.
+
+The importance weights enter the M-step only. Responsibilities come from
+the current mixture alone, and the mixing proportions, means and
+covariances are averages weighted by importance weight times
+responsibility. This is the weighted-sample EM of Frisch and Hanebeck
+(2021, eqs. 1--4). The update is unchanged when every weight is
+multiplied by the same constant, as importance weights require, and a
+draw of weight \eqn{2w} gives the same update as two coincident draws of
+weight \eqn{w}.
 
 \code{kld_final} is estimated on the same importance draws the fit was tuned
 to, so it reads low and can come out negative, more so for large \code{N} and
@@ -182,6 +215,49 @@ target also supplies a finite \code{log_normalizer}, the fit subtracts it and
 reports the KL divergence as \code{kld_final_absolute} and
 \code{validation_kld_absolute}.
 }
+\section{When the proposal misses part of the target}{
+
+A proposal that never reaches a distant mode gives a fit to the rest of the
+target, and the effective sample size stays high. When the normalising
+constant is known (\code{normalised = TRUE} or a finite \code{log_normalizer}), the
+held-out KL divergence can show it, because the estimate then falls below
+zero. A value below -0.05 and more than five standard errors below zero
+raises a warning of class \code{proxymix_missed_mass}, sets \code{converged} to
+\code{FALSE} and marks the fit as degenerate. In simulations with a close fit to
+the part that was sampled, the warning fired once about 6\% of the mass was
+missed. A poorer fit hides more, because its own divergence offsets the
+missing share.
+
+With an unknown constant, or with \code{validation_size = 0}, nothing in the
+output can reveal the missing part. Refitting with a wider proposal, or with
+one centred elsewhere, is then the only check.
+}
+
+\section{Improving a one-dimensional fit}{
+
+Two settings gave closer fits in a comparison on ten one-dimensional and
+two two-dimensional targets, with five seeds each and the KL divergence
+computed by numerical integration.
+\itemize{
+\item \code{anneal = TRUE} with the default \code{tol}. The gain in KL divergence over the
+default start varied by target, from none on a gamma target to a clear
+one, and was seen in one dimension only. The fit took about five times as
+long.
+\item Evenly spaced points in place of random draws, with \code{tol = 1e-7}. The
+proposal returns quantiles at evenly spaced probabilities, as in the last
+example. The KL divergence was several times smaller than with random
+draws at the same \code{tol}, by a factor that varied widely by target.
+}
+
+A smaller \code{tol} with random draws gained little and more often gave a wrong
+number of peaks, because the longer fit follows the random draws more
+closely.
+
+Evenly spaced points are the same on every call, so a validation sample
+taken from them is not independent of the fit. Give a random proposal in
+\code{validation_proposal} to keep \code{validation_kld} a held-out estimate.
+}
+
 \examples{
 tgt <- banana_target()
 q <- is_mvt(n_dim = 2L, mean = c(0, 0),
@@ -191,6 +267,24 @@ fit <- fit_kld_em(tgt, N = 3L, proposal = q,
                   validation_size = 1500L)
 fit@diagnostics$kld_final
 fit@diagnostics$validation_kld
+
+## One dimension: evenly spaced t quantiles in place of random draws
+logistic <- gmm_target(
+  n_dim = 1L, normalised = TRUE,
+  log_density = function(x) dlogis(x[, 1], log = TRUE)
+)
+even_points <- is_proposal(
+  n_dim = 1L,
+  sample = function(n) matrix(2 * qt((seq_len(n) - 0.5) / n, df = 5)),
+  log_density = function(x) dt(x[, 1] / 2, df = 5, log = TRUE) - log(2)
+)
+fit_even <- fit_kld_em(
+  logistic, N = 3L, proposal = even_points, is_size = 1500L,
+  tol = 1e-7, seed = 1L, validation_size = 100000L,
+  validation_proposal = is_mvt(n_dim = 1L, mean = 0,
+                               sigma = matrix(4), df = 5)
+)
+fit_even@diagnostics$validation_kld
 }
 \references{
 Cappé, O., Douc, R., Guillin, A., Marin, J.-M. and
@@ -202,9 +296,28 @@ Cornuet, J.-M., Marin, J.-M., Mira, A. and Robert, C. P. (2012)
 Adaptive multiple importance sampling. \emph{Scandinavian Journal of
 Statistics} 39, 798--812. \doi{10.1111/j.1467-9469.2011.00756.x}
 
+Day, N. E. (1969) Estimating the components of a mixture of normal
+distributions. \emph{Biometrika} 56(3), 463--474.
+\doi{10.1093/biomet/56.3.463}
+
+Frisch, D. and Hanebeck, U. D. (2021) Gaussian mixture estimation from
+weighted samples. arXiv:2106.05109. \doi{10.48550/arXiv.2106.05109}
+
+Hesterberg, T. (1995) Weighted average importance sampling and
+defensive mixture distributions. \emph{Technometrics} 37(2), 185--194.
+\doi{10.1080/00401706.1995.10484303}
+
+Kiefer, J. and Wolfowitz, J. (1956) Consistency of the maximum
+likelihood estimator in the presence of infinitely many incidental
+parameters. \emph{Annals of Mathematical Statistics} 27(4), 887--906.
+\doi{10.1214/aoms/1177728066}
+
 Owen, A. and Zhou, Y. (2000) Safe and effective importance sampling.
 \emph{Journal of the American Statistical Association} 95(449), 135--143.
 \doi{10.1080/01621459.2000.10473909}
+
+Vapnik, V. N. (2000) \emph{The Nature of Statistical Learning Theory},
+2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 }
 \seealso{
 Other fitting:

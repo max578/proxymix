@@ -28,12 +28,30 @@ do not use importance sampling.
 \details{
 Validation-side numbers (\verb{validation_*}) are populated only when the
 fit was called with \code{validation_size > 0}.
+
+The effective sample size depends on the second moment of the weights
+only. A small \code{ess_relative} therefore flags trouble, but a large one does
+not rule out a heavy right tail of the weights. Learning-theory bounds for
+unbounded losses ask for a moment above the second (Vapnik, 2000, Section
+3.4). The estimated Pareto shape \eqn{\hat k} of the largest weights
+checks that tail directly (Vehtari et al., 2024); values above 0.7 mark
+an unreliable estimate. It can be computed from the log weights of the
+final batch, \code{fit@diagnostics$is_log_weights}, with
+\code{posterior::pareto_khat()} or \code{loo::psis()}.
 }
 \examples{
 fit <- fit_proxymix(banana_target(), N = 3L, regime = "kld",
                     is_size = 1500L, max_iter = 20L, seed = 1L,
                     validation_size = 1500L)
 ess_summary(fit)
+}
+\references{
+Vapnik, V. N. (2000) \emph{The Nature of Statistical Learning Theory},
+2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
+
+Vehtari, A., Simpson, D., Gelman, A., Yao, Y. and Gabry, J. (2024)
+Pareto smoothed importance sampling. \emph{Journal of Machine Learning
+Research} 25(72), 1--58.
 }
 \seealso{
 Other diagnostics:
@@ -50,6 +68,7 @@ Other diagnostics:
 \code{\link[=gmm_mutual_information]{gmm_mutual_information()}},
 \code{\link[=hellinger_mc]{hellinger_mc()}},
 \code{\link[=kld_trace]{kld_trace()}},
+\code{\link[=proxy_expectation_interval]{proxy_expectation_interval()}},
 \code{\link[=proxy_functional_ci]{proxy_functional_ci()}}
 }
 \concept{diagnostics}

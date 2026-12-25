@@ -1,7 +1,7 @@
 url: https://max578.github.io/proxymix/
 
 development:
-  mode: auto
+  mode: devel
 
 template:
   bootstrap: 5

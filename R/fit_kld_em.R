@@ -31,9 +31,19 @@
 #' accepted on an adapted batch, so a run that stabilises on the original
 #' proposal's draw is refreshed at least once before it is allowed to
 #' stop. The scheme is the mixture population-Monte-Carlo idea of Cappé
-#' et al. (2008) with the defensive-mixture safeguard of Owen and Zhou
-#' (2000); it re-draws rather than recycles batches (compare the adaptive
-#' multiple importance sampling of Cornuet et al., 2012).
+#' et al. (2008) with the defensive-mixture safeguard of Hesterberg (1995)
+#' and Owen and Zhou (2000). Each refresh draws a new batch and discards the
+#' old one; the adaptive multiple importance sampling of Cornuet et al. (2012)
+#' keeps and reweights earlier batches instead.
+#'
+#' The importance weights enter the M-step only. Responsibilities come from
+#' the current mixture alone, and the mixing proportions, means and
+#' covariances are averages weighted by importance weight times
+#' responsibility. This is the weighted-sample EM of Frisch and Hanebeck
+#' (2021, eqs. 1--4). The update is unchanged when every weight is
+#' multiplied by the same constant, as importance weights require, and a
+#' draw of weight \eqn{2w} gives the same update as two coincident draws of
+#' weight \eqn{w}.
 #'
 #' `kld_final` is estimated on the same importance draws the fit was tuned
 #' to, so it reads low and can come out negative, more so for large `N` and
@@ -51,6 +61,44 @@
 #' reports the KL divergence as `kld_final_absolute` and
 #' `validation_kld_absolute`.
 #'
+#' @section When the proposal misses part of the target:
+#' A proposal that never reaches a distant mode gives a fit to the rest of the
+#' target, and the effective sample size stays high. When the normalising
+#' constant is known (`normalised = TRUE` or a finite `log_normalizer`), the
+#' held-out KL divergence can show it, because the estimate then falls below
+#' zero. A value below -0.05 and more than five standard errors below zero
+#' raises a warning of class `proxymix_missed_mass`, sets `converged` to
+#' `FALSE` and marks the fit as degenerate. In simulations with a close fit to
+#' the part that was sampled, the warning fired once about 6% of the mass was
+#' missed. A poorer fit hides more, because its own divergence offsets the
+#' missing share.
+#'
+#' With an unknown constant, or with `validation_size = 0`, nothing in the
+#' output can reveal the missing part. Refitting with a wider proposal, or with
+#' one centred elsewhere, is then the only check.
+#'
+#' @section Improving a one-dimensional fit:
+#' Two settings gave closer fits in a comparison on ten one-dimensional and
+#' two two-dimensional targets, with five seeds each and the KL divergence
+#' computed by numerical integration.
+#'
+#' * `anneal = TRUE` with the default `tol`. The gain in KL divergence over the
+#'   default start varied by target, from none on a gamma target to a clear
+#'   one, and was seen in one dimension only. The fit took about five times as
+#'   long.
+#' * Evenly spaced points in place of random draws, with `tol = 1e-7`. The
+#'   proposal returns quantiles at evenly spaced probabilities, as in the last
+#'   example. The KL divergence was several times smaller than with random
+#'   draws at the same `tol`, by a factor that varied widely by target.
+#'
+#' A smaller `tol` with random draws gained little and more often gave a wrong
+#' number of peaks, because the longer fit follows the random draws more
+#' closely.
+#'
+#' Evenly spaced points are the same on every call, so a validation sample
+#' taken from them is not independent of the fit. Give a random proposal in
+#' `validation_proposal` to keep `validation_kld` a held-out estimate.
+#'
 #' @param target A [gmm_target] with a non-NULL `log_density`.
 #' @param N Number of mixture components.
 #' @param proposal An [is_proposal]. When `NULL` (the default) the proposal is
@@ -58,19 +106,36 @@
 #'   declares a bounded or one-sided `support`, otherwise a multivariate-t with
 #'   `df = 5` in `target@n_dim` dimensions. The automatic choice is announced
 #'   with a one-line message so it is never silent.
-#' @param is_size Number of importance-sampling draws used for fitting.
+#' @param is_size Number of importance-sampling draws used for fitting. A fit
+#'   depends on these draws and on its local optimum. To compare two routes or
+#'   proposals, use several seeds. With `adapt = "pmc"` the last batch has
+#'   four times this size.
 #' @param init A [gmm] initialisation, or `NULL` to use a kmeans pass on
 #'   the importance-resampled draws.
-#' @param max_iter Maximum number of EM iterations.
+#' @param max_iter Maximum number of EM iterations. The fit stops earlier when
+#'   it meets `tol`, and `converged` is `FALSE` if it does not. With
+#'   `adapt = "pmc"` the fit stops when the relative change in the objective
+#'   within one batch falls below `tol`, or when the gain over the fit 20
+#'   batches earlier, measured on fresh draws and averaged over 20 batches, is
+#'   under half its standard error. Either stop is followed by one last batch
+#'   of `4 * is_size` draws, fitted without further refreshes of the proposal;
+#'   the diagnostics come from that batch.
 #' @param tol Convergence tolerance on the relative change in the
 #'   importance-weighted EM objective `Q(theta) = sum_n W_n log g(x_n)`.
 #'   `Q` is invariant to the target's normalising constant, so the
 #'   stopping rule behaves identically for normalised and unnormalised
 #'   targets (the importance-sampled KLD estimate carries an additive
-#'   `log Z(f)` offset and is therefore never used for stopping).
+#'   `log Z(f)` offset and is therefore never used for stopping). With evenly
+#'   spaced points in one dimension, `1e-7` gives a closer fit: see the
+#'   section on one-dimensional fits.
 #' @param ridge_eps Relative ridge. At every M-step, `ridge_eps` times
 #'   each coordinate's variance under the target is added to that
 #'   coordinate's diagonal entry of each component covariance.
+#'   A positive `ridge_eps` keeps the fitted likelihood bounded. Without a
+#'   floor on the covariances the likelihood of a Gaussian mixture on a
+#'   finite sample is unbounded, since one component can shrink onto a
+#'   single point (Kiefer and Wolfowitz, 1956; Day, 1969; Vapnik, 2000,
+#'   pp. 26--27).
 #' @param min_ess Minimum effective sample size below which the fit is
 #'   flagged as degenerate: a classed warning (`proxymix_low_ess`) is
 #'   issued (or, with `on_low_ess = "abort"`, a classed error
@@ -94,7 +159,9 @@
 #'   standard error is at most a tenth of the estimate (at most 0.001 when
 #'   the estimate is below 0.01), stopping at `10 * is_size` draws. When the
 #'   target's normalising constant is unknown, the goal is a standard error
-#'   of 0.001. A number draws exactly that many; `0L` skips validation.
+#'   of 0.001 for `validation_kld`. That goal does not bound `heldout_kld`,
+#'   whose error is also that of the estimated constant: see `heldout_kld_se`.
+#'   A number draws exactly that many; `0L` skips validation.
 #' @param validation_proposal Optional [is_proposal] for the validation
 #'   sample. Defaults to the same proposal used for fitting.
 #' @param validation_seed Optional integer seed used when drawing the
@@ -118,6 +185,8 @@
 #'   are annealed from a high temperature down to one on the importance-weighted
 #'   draws, and the resulting parameters seed the (unchanged) cold KLD-EM loop.
 #'   This attacks the local-optima sensitivity of cold EM. Defaults to `FALSE`.
+#'   It is worth trying in one dimension, with the default `tol`: see the
+#'   section on one-dimensional fits.
 #' @param temp_schedule Optional numeric vector of descending temperatures for
 #'   the annealing warm-start. `NULL` (the default) uses a geometric schedule
 #'   from `10` down to `1` in covariance-whitened units. Ignored when
@@ -128,10 +197,12 @@
 #' @returns A [gmm_fit] with `regime = "kld"`. The diagnostics list
 #'   contains, among others, `kld_trace`, `kld_final` (in-sample),
 #'   `kld_is_shifted`, `kld_final_absolute` (when computable), `ess`,
-#'   `ess_relative` (`ess / is_size`), `max_weight`, `support_fraction`,
+#'   `ess_relative` (`ess` divided by the number of draws in the final
+#'   batch), `max_weight`, `support_fraction`,
 #'   `mc_se_kld`, `validation_kld` (held-out), `validation_ess`,
-#'   `validation_max_weight`, and `heldout_kld`, the held-out estimate of the
-#'   KL divergence that [gmm_fit_quality()] describes.
+#'   `validation_max_weight`, `heldout_kld`, the held-out estimate of the KL
+#'   divergence that [gmm_fit_quality()] describes, and `heldout_kld_se`, its
+#'   standard error.
 #' @family fitting
 #' @references Cappé, O., Douc, R., Guillin, A., Marin, J.-M. and
 #'   Robert, C. P. (2008) Adaptive importance sampling in general mixture
@@ -142,9 +213,28 @@
 #'   Adaptive multiple importance sampling. *Scandinavian Journal of
 #'   Statistics* 39, 798--812. \doi{10.1111/j.1467-9469.2011.00756.x}
 #'
+#'   Day, N. E. (1969) Estimating the components of a mixture of normal
+#'   distributions. *Biometrika* 56(3), 463--474.
+#'   \doi{10.1093/biomet/56.3.463}
+#'
+#'   Frisch, D. and Hanebeck, U. D. (2021) Gaussian mixture estimation from
+#'   weighted samples. arXiv:2106.05109. \doi{10.48550/arXiv.2106.05109}
+#'
+#'   Hesterberg, T. (1995) Weighted average importance sampling and
+#'   defensive mixture distributions. *Technometrics* 37(2), 185--194.
+#'   \doi{10.1080/00401706.1995.10484303}
+#'
+#'   Kiefer, J. and Wolfowitz, J. (1956) Consistency of the maximum
+#'   likelihood estimator in the presence of infinitely many incidental
+#'   parameters. *Annals of Mathematical Statistics* 27(4), 887--906.
+#'   \doi{10.1214/aoms/1177728066}
+#'
 #'   Owen, A. and Zhou, Y. (2000) Safe and effective importance sampling.
 #'   *Journal of the American Statistical Association* 95(449), 135--143.
 #'   \doi{10.1080/01621459.2000.10473909}
+#'
+#'   Vapnik, V. N. (2000) *The Nature of Statistical Learning Theory*,
+#'   2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 #' @export
 #' @examples
 #' tgt <- banana_target()
@@ -155,12 +245,30 @@
 #'                   validation_size = 1500L)
 #' fit@diagnostics$kld_final
 #' fit@diagnostics$validation_kld
+#'
+#' ## One dimension: evenly spaced t quantiles in place of random draws
+#' logistic <- gmm_target(
+#'   n_dim = 1L, normalised = TRUE,
+#'   log_density = function(x) dlogis(x[, 1], log = TRUE)
+#' )
+#' even_points <- is_proposal(
+#'   n_dim = 1L,
+#'   sample = function(n) matrix(2 * qt((seq_len(n) - 0.5) / n, df = 5)),
+#'   log_density = function(x) dt(x[, 1] / 2, df = 5, log = TRUE) - log(2)
+#' )
+#' fit_even <- fit_kld_em(
+#'   logistic, N = 3L, proposal = even_points, is_size = 1500L,
+#'   tol = 1e-7, seed = 1L, validation_size = 100000L,
+#'   validation_proposal = is_mvt(n_dim = 1L, mean = 0,
+#'                                sigma = matrix(4), df = 5)
+#' )
+#' fit_even@diagnostics$validation_kld
 fit_kld_em <- function(target,
                        N = 3L,
                        proposal = NULL,
                        is_size = 5000L,
                        init = NULL,
-                       max_iter = 100L,
+                       max_iter = 1000L,
                        tol = 1e-5,
                        ridge_eps = 1e-6,
                        min_ess = 50,
@@ -355,6 +463,16 @@ fit_kld_em <- function(target,
   n_refresh <- 0L
   ess_history <- ess
   batch_start <- 0L
+  batch_id <- integer(0L)
+  pmc_lag <- 20L
+  ## a PMC stop is followed by one fit to `final_k * is_size` fresh draws
+  final_k <- 4L
+  final_phase <- FALSE
+  force_final <- FALSE
+  n_x <- is_size
+  pmc_ring <- vector("list", pmc_lag)
+  pmc_gain <- numeric(0L)
+  pmc_var <- numeric(0L)
   esc <- 1
   force_refresh <- FALSE
   for (it in seq_len(max_iter)) {
@@ -375,6 +493,31 @@ fit_kld_em <- function(target,
     weighted_obj <- sum(W * log_g)
     kld_trace <- c(kld_trace, kld)
     weighted_obj_trace <- c(weighted_obj_trace, weighted_obj)
+    batch_id <- c(batch_id, n_refresh)
+
+    ## Under PMC the objective moves with each batch by more than the gain left,
+    ## so gains are paired on draws neither state was fitted to.
+    if (adapt == "pmc" && !final_phase && it - 1L == batch_start && batch_start > 0L) {
+      slot <- (n_refresh - 1L) %% pmc_lag + 1L
+      before <- pmc_ring[[slot]]
+      if (!is.null(before) && ess >= min_ess) {
+        pair <- log_g - dgmm_log_via_components(x, before$weights, before$means,
+                                                before$covs)
+        gain <- sum(W * pair)
+        pmc_gain <- c(pmc_gain, gain)
+        pmc_var <- c(pmc_var, sum(W^2 * (pair - gain)^2))
+        n_gain <- length(pmc_gain)
+        if (n_gain >= pmc_lag && n_gain %% pmc_lag == 0L) {
+          recent <- (n_gain - pmc_lag + 1L):n_gain
+          gain_se <- sqrt(mean(pmc_var[recent]) / pmc_lag)
+          if (mean(pmc_gain[recent]) <= max(0.5 * gain_se, tol * abs(weighted_obj))) {
+            final_phase <- TRUE
+            force_final <- TRUE
+          }
+        }
+      }
+      pmc_ring[[slot]] <- list(weights = weights, means = means, covs = covs)
+    }
 
     ## Convergence is judged on the importance-weighted EM objective
     ## Q(theta) = sum_n W_n log g(x_n), never on the KLD trace: for an
@@ -399,6 +542,9 @@ fit_kld_em <- function(target,
           ## the stabilised iterate) is usually far more efficient, and
           ## the final diagnostics should come from an adapted batch.
           force_refresh <- TRUE
+        } else if (adapt == "pmc" && !final_phase) {
+          final_phase <- TRUE
+          force_final <- TRUE
         } else {
           converged <- TRUE
           break
@@ -415,24 +561,24 @@ fit_kld_em <- function(target,
     ## next E-step, so a reseeded mean is dead on arrival and the reseed
     ## re-fires every iteration. Grant it one draw's worth of mass.
     Nk_adj <- Nk_W
-    Nk_adj[empty] <- 1 / is_size
+    Nk_adj[empty] <- 1 / n_x
     n_reseeds <- n_reseeds + sum(empty)
     weights <- as.numeric(Nk_adj / sum(Nk_adj))
     for (k in seq_len(N)) {
       if (empty[k]) {
         ## Re-seed at an IS-weighted random draw, at data scale.
         idx <- if (is.null(seed)) {
-          sample.int(is_size, size = 1L, prob = W)
+          sample.int(n_x, size = 1L, prob = W)
         } else {
           withr::with_seed(as.integer(seed) + 100L + it,
-                           sample.int(is_size, size = 1L, prob = W))
+                           sample.int(n_x, size = 1L, prob = W))
         }
         means[[k]] <- as.numeric(x[idx, ])
         covs[[k]] <- ridge(S_w, pmax(ridge_eps, 1e-6))
         next
       }
       mu_new <- as.numeric(colSums(W_resp[, k] * x) / Nk_W[k])
-      diff <- x - matrix(mu_new, nrow = is_size, ncol = p, byrow = TRUE)
+      diff <- x - matrix(mu_new, nrow = n_x, ncol = p, byrow = TRUE)
       S_new <- crossprod(diff * sqrt(W_resp[, k])) / Nk_W[k]
       means[[k]] <- mu_new
       covs[[k]] <- symmetrise(ridge(S_new, ridge_eps))
@@ -447,8 +593,8 @@ fit_kld_em <- function(target,
     ## toward it (each refresh re-centres on the current iterate) instead
     ## of freezing after a single hop; the escalation resets as soon as a
     ## healthy batch is drawn.
-    if (adapt == "pmc" && it < max_iter &&
-          (force_refresh || it %% refresh_every == 0L || ess < min_ess)) {
+    if (adapt == "pmc" && it < max_iter && (force_final || (!final_phase &&
+          (force_refresh || it %% refresh_every == 0L || ess < min_ess)))) {
       force_refresh <- FALSE
       ## On a degenerate batch the iterate has typically collapsed onto a
       ## handful of draws, so multiplying its (near-zero) covariance can
@@ -469,9 +615,12 @@ fit_kld_em <- function(target,
         covariances = prop_covs
       )
       draws <- .draw_pmc_refresh(
-        target, g_infl, proposal, defensive_gamma, is_size,
+        target, g_infl, proposal, defensive_gamma,
+        if (force_final) final_k * is_size else is_size,
         seed = if (is.null(seed)) NULL else as.integer(seed) + 500L + it
       )
+      force_final <- FALSE
+      n_x <- nrow(draws$x)
       x <- draws$x
       log_f <- draws$log_f
       log_W <- draws$log_W
@@ -495,12 +644,11 @@ fit_kld_em <- function(target,
     }
   }
 
-  ## The IS-weighted EM objective is monotone under exact updates. An
-  ## empty-component reseed is a deliberate restart-like intervention that
-  ## legitimately dips the objective, so the invariant is only asserted for
-  ## reseed-free runs.
-  if (n_reseeds == 0L && length(weighted_obj_trace) > 2L) {
-    worst_drop <- min(diff(weighted_obj_trace))
+  ## The objective is monotone within one set of draws and no reseed, so only
+  ## those stretches are compared.
+  same_batch <- diff(batch_id) == 0L
+  if (n_reseeds == 0L && any(same_batch) && length(weighted_obj_trace) > 2L) {
+    worst_drop <- min(diff(weighted_obj_trace)[same_batch])
     if (worst_drop < -1e-6 * max(1, abs(weighted_obj_trace[1L]))) {
       cli::cli_warn(
         c("The importance-weighted EM objective decreased by {signif(-worst_drop, 3)} during fitting.",
@@ -583,8 +731,14 @@ fit_kld_em <- function(target,
       lw_v <- lw_v[is.finite(lw_v)]
       log_z_v <- max(lw_v) + log(sum(exp(lw_v - max(lw_v)))) -
         log(length(log_f_v))
-      c(wts, list(kld = est, mc_se = se, n = length(log_f_v),
-                  log_z = log_z_v))
+      ## Delta-method standard error of `est - log_z_v`: the self-normalised
+      ## estimate and the estimated constant share the same draws.
+      n_v <- length(log_f_v)
+      term <- 1 / n_v - wts$W
+      term[finite_v] <- term[finite_v] +
+        wts$W[finite_v] * (d_v[finite_v] - est)
+      c(wts, list(kld = est, mc_se = se, n = n_v,
+                  log_z = log_z_v, heldout_se = sqrt(sum(term^2))))
     }
     vdraws <- if (is.null(v_seed)) {
       draw_validation()
@@ -604,6 +758,8 @@ fit_kld_em <- function(target,
       validation_log_z = vdraws$log_z,
       heldout_kld = if (is.finite(val_kld_absolute)) val_kld_absolute
         else val_kld - vdraws$log_z,
+      heldout_kld_se = if (is.finite(val_kld_absolute)) val_mc_se
+        else vdraws$heldout_se,
       validation_ess = vdraws$ess,
       validation_ess_relative = vdraws$ess / validation_size,
       validation_max_weight = vdraws$max_weight,
@@ -618,6 +774,7 @@ fit_kld_em <- function(target,
       validation_kld_absolute = NA_real_,
       validation_log_z = NA_real_,
       heldout_kld = NA_real_,
+      heldout_kld_se = NA_real_,
       validation_ess = NA_real_,
       validation_ess_relative = NA_real_,
       validation_max_weight = NA_real_,
@@ -627,8 +784,22 @@ fit_kld_em <- function(target,
     )
   }
 
-  ## A degenerate (ESS-collapsed) fit is never reported as converged: the
-  ## EM may have stabilised, but on a handful of effective draws.
+  ## A KL divergence is never negative. With a known normalising constant, a
+  ## held-out value clearly below zero is log(share of the mass sampled) plus
+  ## the divergence on that part, so the proposal missed some of the target.
+  heldout <- validation_diag$heldout_kld
+  if (is.finite(validation_diag$validation_kld_absolute) &&
+        heldout < -0.05 && heldout < -5 * validation_diag$heldout_kld_se) {
+    degenerate <- TRUE
+    cli::cli_warn(c(
+      "The held-out KL divergence is {signif(heldout, 3)}, and a KL divergence cannot be negative; the fit is flagged as degenerate.",
+      "i" = "The proposal has probably missed part of the target. Use one that covers all of it.",
+      "i" = "The other cause is a {.code log_density} that does not integrate to one with the constant declared in {.arg target}."
+    ), class = "proxymix_missed_mass")
+  }
+
+  ## A degenerate fit is never reported as converged: the EM may have
+  ## stabilised, but on a handful of effective draws or on part of the target.
   converged <- converged && !degenerate
 
   diagnostics <- c(
@@ -641,7 +812,7 @@ fit_kld_em <- function(target,
       weighted_obj_trace = weighted_obj_trace,
       mc_se_kld = mc_se_kld,
       ess = ess,
-      ess_relative = ess / is_size,
+      ess_relative = ess / n_x,
       per_component_ess = per_component_ess,
       max_weight = max_weight,
       support_fraction = support_fraction,
@@ -652,7 +823,7 @@ fit_kld_em <- function(target,
       adapt = adapt,
       n_refresh = n_refresh,
       ess_history = ess_history,
-      n_target_evals = is_size * (1L + n_refresh) + validation_size,
+      n_target_evals = is_size * n_refresh + n_x + validation_size,
       is_size = is_size,
       is_sample = x,
       is_log_weights = log_W,
@@ -668,7 +839,7 @@ fit_kld_em <- function(target,
     converged = converged,
     degenerate = degenerate,
     ess = ess,
-    ess_relative = ess / is_size,
+    ess_relative = ess / n_x,
     min_component_ess = min(per_component_ess),
     max_weight = max_weight,
     support_fraction = support_fraction,
@@ -679,7 +850,8 @@ fit_kld_em <- function(target,
     } else {
       NA_real_
     },
-    heldout_kld = validation_diag$heldout_kld
+    heldout_kld = validation_diag$heldout_kld,
+    heldout_kld_se = validation_diag$heldout_kld_se
   )
 
   fit <- gmm_fit(

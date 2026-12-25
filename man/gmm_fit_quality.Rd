@@ -13,7 +13,7 @@ gmm_fit_quality(g)
 A list with elements \code{regime}, \code{converged}, \code{degenerate},
 \code{ess}, \code{ess_relative}, \code{min_component_ess}, \code{max_weight},
 \code{support_fraction}, \code{kld_final}, \code{kld_approx}, \code{validation_gap}, and
-\code{heldout_kld} (fields not applicable to the regime are \code{NA}), or \code{NULL}
+\code{heldout_kld}, \code{heldout_kld_se} (fields not applicable to the regime are \code{NA}), or \code{NULL}
 for a mixture that was never fitted (e.g. built directly with \code{\link[=gmm]{gmm()}}).
 A certificate produced by an operator over several operands has
 \code{regime = "composite"}, the conservative worst-case value of each numeric field across the
@@ -25,7 +25,10 @@ held-out \code{validation_kld} (see \code{\link[=ess_summary]{ess_summary()}}) m
 the KL divergence from the target to the proxy estimated on the
 validation draws. For a target with an unknown normalising constant it
 is \code{validation_kld} minus a log normalising constant estimated from the
-same draws. \code{kld_approx} is half the importance-weighted variance of
+same draws, so its error includes that of the constant: it can read
+below zero on a close fit, and \code{heldout_kld_se} is its standard error,
+usually much larger than \code{validation_mc_se}. To compare fits to one
+target, use \code{validation_kld} on a shared seed. \code{kld_approx} is half the importance-weighted variance of
 \verb{log f - log g} over the fitting draws. It approximates the KL
 divergence only when the proxy is close to the target, and it does not
 depend on the target's normalising constant. Both are \code{NA} outside
@@ -56,11 +59,12 @@ chain of operations that produced it.
 \details{
 Downstream verbs read the same certificate and raise a one-shot
 advisory (class \code{proxymix_low_quality}) when the source fit is flagged. A
-fit is flagged when it did not converge, when it is degenerate (fewer
-effective importance draws than \code{min_ess}, or, for an EM fit to samples,
-a component that collapsed onto a few samples; see \code{\link[=fit_em_samples]{fit_em_samples()}}), or
-when its held-out KL
-divergence \code{heldout_kld} exceeds 0.3 nats. A fit made with
+fit is flagged when it did not converge, when it is degenerate, or when its
+held-out KL divergence \code{heldout_kld} exceeds 0.3 nats. A \code{\link[=fit_kld_em]{fit_kld_em()}} fit
+is degenerate when it has fewer effective importance draws than \code{min_ess},
+or when \code{heldout_kld} is clearly below zero, which shows that the proposal
+missed part of the target. A \code{\link[=fit_em_samples]{fit_em_samples()}} fit is degenerate when a
+component collapsed onto a few samples. A fit made with
 \code{validation_size = 0} has no held-out estimate, and is flagged when
 \code{kld_approx} exceeds 0.3. That fallback misses a proxy wider than the
 target, because such a proxy can keep \code{kld_approx} below 0.3 while its KL
@@ -90,6 +94,7 @@ Other diagnostics:
 \code{\link[=gmm_mutual_information]{gmm_mutual_information()}},
 \code{\link[=hellinger_mc]{hellinger_mc()}},
 \code{\link[=kld_trace]{kld_trace()}},
+\code{\link[=proxy_expectation_interval]{proxy_expectation_interval()}},
 \code{\link[=proxy_functional_ci]{proxy_functional_ci()}}
 }
 \concept{diagnostics}

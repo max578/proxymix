@@ -431,6 +431,19 @@
   }, numeric(1L))
 }
 
+## A scale mixture's slope reaches 2 only below one over its largest scale, and a
+## stable law's slope is the same at every frequency.
+.cf_tail_index_refined <- function(phi, p, th, index) {
+  vapply(seq_len(p), function(d) {
+    if (index[d] >= 1.9) return(index[d])
+    Tm <- matrix(0, 2L, p)
+    Tm[, d] <- c(1e-5, 1e-4) * th[d]
+    v <- -log(Mod(phi(Tm)))
+    low <- log(v[2L] / v[1L]) / log(10)
+    if (is.finite(low)) low else index[d]
+  }, numeric(1L))
+}
+
 ## Phase of the characteristic function at `t` along axis `d`, unwrapped by
 ## doubling from a small frequency: psi(2s) = 2 psi(s) + Arg(cf(2s) / cf(s)^2).
 .cf_unwrapped_phase <- function(phi, p, d, t, n_double = 20L) {
@@ -459,9 +472,9 @@
 }
 
 ## Mean and covariance by differencing the log characteristic function at
-## zero. Both must exist.
-.cf_moments <- function(phi, p, th) {
-  h <- 0.02 * th
+## zero. Both must exist. A target mixing scales needs a smaller step.
+.cf_moments <- function(phi, p, th, step = 0.02) {
+  h <- step * th
   lp <- function(v) log(phi(matrix(v, 1L, p)))
   e <- function(d) {
     v <- numeric(p)
@@ -520,9 +533,9 @@
 ## `A A'` are the target's mean and covariance; otherwise `mu` comes from
 ## the phase of the characteristic function and `A` is diagonal, set by
 ## the half-height frequency of each axis.
-.cf_standardise <- function(phi, p, th, heavy) {
+.cf_standardise <- function(phi, p, th, heavy, step = 0.02) {
   if (!heavy) {
-    mo <- .cf_moments(phi, p, th)
+    mo <- .cf_moments(phi, p, th, step)
     ev <- eigen(mo$cov, symmetric = TRUE, only.values = TRUE)$values
     if (all(is.finite(ev)) && min(ev) > 1e-10 * max(ev)) {
       return(list(
@@ -630,6 +643,17 @@
 #' frequency at which \eqn{|\varphi|} has fallen to about one half. The
 #' same criterion is used by Brück (2025) to train a neural sampler.
 #'
+#' The target density \eqn{p} solves the ill-posed equation
+#' \eqn{\mathcal{F} p = \varphi}, with \eqn{\mathcal{F}} the Fourier
+#' transform, and the fit is a quasi-solution of it in the sense of Ivanov
+#' (Vapnik, 2000, Sections 4.7 and 7.5): the misfit is minimised over a
+#' compact set of mixtures. The set is a box on the parameters in
+#' standardised units: `N` components with means within \eqn{\pm 25}, log
+#' Cholesky diagonal entries from the log of the smallest standard deviation
+#' that the highest frequency in use can resolve up to \eqn{\log 20},
+#' other Cholesky entries within \eqn{\pm 20}, and weight logits within
+#' \eqn{\pm 10}. Every optimisation step stays inside the box.
+#'
 #' The starting mixture is built one component at a time. Each new
 #' component is placed at the mean where the fit falls furthest short of the
 #' target, after both are smoothed by a Gaussian. That mean is computed from
@@ -660,8 +684,13 @@
 #' A Gaussian mixture has finite moments of every order, so it cannot
 #' reproduce infinite-variance tails and fits the centre only. The tail
 #' index is read from \eqn{-\log|\varphi|} near zero. It is 2 when the
-#' variance is finite and equals the stability index for a stable law. When
-#' it is below 1.9 a warning of class `proxymix_cf_heavy_tail` is raised.
+#' variance is finite and equals the stability index for a stable law. A
+#' target that mixes scales reads low at the usual frequencies, so an axis
+#' reading low is read again at frequencies \eqn{10^{-5}} to \eqn{10^{-4}} of the half-height
+#' frequency. When the index is still below 1.9 a warning of class
+#' `proxymix_cf_heavy_tail` is raised. Scales more than about \eqn{10^4} apart can
+#' still read low. A target at the edge of infinite variance can pass without
+#' the warning: a Student t with 2 degrees of freedom reads 1.907.
 #'
 #' @section Scope:
 #' The target needs a characteristic function that decays, which excludes
@@ -696,6 +725,9 @@
 #'   from, in place of the grown start. Default `NULL`.
 #' @param seed Optional integer seed. When supplied, the random number
 #'   generator state is restored on exit.
+#'   A seed fixes the draws, not the fit across settings: the generator set
+#'   by [RNGkind()] and rounding in how `cf` is written can both move the
+#'   optimiser.
 #' @param bracket Logical. Compute the Kolmogorov bounds described under
 #'   *Checking a fit*. Default `TRUE`.
 #'
@@ -714,6 +746,9 @@
 #' Brück, F. (2025). Generative neural networks for characteristic
 #' functions. *Journal of Computational and Graphical Statistics*, 34(4),
 #' 1456--1465. \doi{10.1080/10618600.2025.2455135}
+#'
+#'   Vapnik, V. N. (2000) *The Nature of Statistical Learning Theory*,
+#'   2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 #' @family fitting
 #' @seealso [cf_target()] and [fit_proxymix()] for the same fit through the
 #'   unified verb; [from_cf_elliptical()] and [from_cf_sources()] for
@@ -762,8 +797,9 @@ from_cf <- function(
     th <- .cf_axis_scales(phi, p)
     .check_cf_properties(phi, p, th)
     tail_index <- .cf_tail_index(phi, p, th)
+    co <- .cf_standardise(phi, p, th, min(tail_index) < 1.9)
+    tail_index <- .cf_tail_index_refined(phi, p, th, tail_index)
     heavy <- min(tail_index) < 1.9
-    co <- .cf_standardise(phi, p, th, heavy)
     A_inv <- solve(co$A)
     phi_std <- function(U) {
       Tm <- U %*% A_inv
@@ -886,6 +922,7 @@ from_cf <- function(
       kld_approx = NA_real_,
       validation_gap = NA_real_,
       heldout_kld = NA_real_,
+      heldout_kld_se = NA_real_,
       cf_heldout_rms = res$heldout_rms,
       cf_distance = kb$distance,
       cf_upper = kb$upper

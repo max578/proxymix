@@ -43,6 +43,16 @@ coordinates.
 For a joint fit over \eqn{(Y, T, X)}, \verb{gmm_intervene(fit, do = T = 1, given = X = x)} is the do-response \eqn{p(Y \mid do(T = 1), X = x)}; its mean
 is \eqn{\sum_k \pi_k(x)\, \mu_k^{y \mid 1, x}}, the latent-confounder-mode
 interventional mean of \link{proxy_cate}.
+
+Inside a component, setting a coordinate is the same as conditioning on
+it, so every free coordinate is treated as an effect of the \code{do}
+coordinates. A coordinate that causes an intervened one, such as an
+observed confounder, must be placed in \code{given}. Left free, it makes the
+result the conditional law \eqn{p(\cdot \mid T = t)} within each
+component, and for a one-component mixture the result is exactly that
+conditional law. With a continuous confounder \eqn{X},
+\eqn{p(Y \mid do(T = t))} is the average of the \code{given = X = x} results
+over the distribution of \eqn{X} (back-door adjustment).
 }
 \examples{
 ## Joint (Y, T, X): set T = 1 while conditioning on X = 0.3.

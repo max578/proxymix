@@ -54,7 +54,10 @@ fit has at most 700 parameters. Default \code{300L}.}
 from, in place of the grown start. Default \code{NULL}.}
 
 \item{seed}{Optional integer seed. When supplied, the random number
-generator state is restored on exit.}
+generator state is restored on exit.
+A seed fixes the draws, not the fit across settings: the generator set
+by \code{\link[=RNGkind]{RNGkind()}} and rounding in how \code{cf} is written can both move the
+optimiser.}
 
 \item{bracket}{Logical. Compute the Kolmogorov bounds described under
 \emph{Checking a fit}. Default \code{TRUE}.}
@@ -87,6 +90,17 @@ function of the mixture (\code{\link[=gmm_cf]{gmm_cf()}}). The frequencies are G
 several bandwidths, scaled to the target so that \code{bandwidths = 1} is the
 frequency at which \eqn{|\varphi|} has fallen to about one half. The
 same criterion is used by Brück (2025) to train a neural sampler.
+
+The target density \eqn{p} solves the ill-posed equation
+\eqn{\mathcal{F} p = \varphi}, with \eqn{\mathcal{F}} the Fourier
+transform, and the fit is a quasi-solution of it in the sense of Ivanov
+(Vapnik, 2000, Sections 4.7 and 7.5): the misfit is minimised over a
+compact set of mixtures. The set is a box on the parameters in
+standardised units: \code{N} components with means within \eqn{\pm 25}, log
+Cholesky diagonal entries from the log of the smallest standard deviation
+that the highest frequency in use can resolve up to \eqn{\log 20},
+other Cholesky entries within \eqn{\pm 20}, and weight logits within
+\eqn{\pm 10}. Every optimisation step stays inside the box.
 
 The starting mixture is built one component at a time. Each new
 component is placed at the mean where the fit falls furthest short of the
@@ -121,8 +135,13 @@ follow the seed. Set \code{bracket = FALSE} to skip the bounds.
 A Gaussian mixture has finite moments of every order, so it cannot
 reproduce infinite-variance tails and fits the centre only. The tail
 index is read from \eqn{-\log|\varphi|} near zero. It is 2 when the
-variance is finite and equals the stability index for a stable law. When
-it is below 1.9 a warning of class \code{proxymix_cf_heavy_tail} is raised.
+variance is finite and equals the stability index for a stable law. A
+target that mixes scales reads low at the usual frequencies, so an axis
+reading low is read again at frequencies \eqn{10^{-5}} to \eqn{10^{-4}} of the half-height
+frequency. When the index is still below 1.9 a warning of class
+\code{proxymix_cf_heavy_tail} is raised. Scales more than about \eqn{10^4} apart can
+still read low. A target at the edge of infinite variance can pass without
+the warning: a Student t with 2 degrees of freedom reads 1.907.
 }
 
 \section{Scope}{
@@ -151,6 +170,9 @@ fit@diagnostics$bracket
 Brück, F. (2025). Generative neural networks for characteristic
 functions. \emph{Journal of Computational and Graphical Statistics}, 34(4),
 1456--1465. \doi{10.1080/10618600.2025.2455135}
+
+Vapnik, V. N. (2000) \emph{The Nature of Statistical Learning Theory},
+2nd edn. Springer, New York. \doi{10.1007/978-1-4757-3264-1}
 }
 \seealso{
 \code{\link[=cf_target]{cf_target()}} and \code{\link[=fit_proxymix]{fit_proxymix()}} for the same fit through the

@@ -1,3 +1,103 @@
+# proxymix 0.18.0
+
+### Changes to results
+
+* `fit_kld_em()` now allows `max_iter = 1000L` by default, up from `100L`, and
+  still stops when it meets `tol`. On easy targets the old limit often ended
+  fits early, with `converged = FALSE` and a less accurate fit.
+* `fit_em_samples()` now defaults to `max_iter = 500L` and `tol = 1e-8`, because
+  the old tolerance could stop a fit early with `converged = TRUE`. With
+  `seed = NULL`, its random starts now follow `set.seed()`. They used to be a
+  fixed list, so changing the seed could not reveal an unstable fit.
+* `select_N()` gains `n_starts`, default `20L`, for samples, and no longer
+  chooses a fit with a collapsed component when another candidate has none.
+* `fit_proxymix(regime = "moment")` at `N >= 2` now returns a mixture with exactly
+  the target's mean and covariance. It used to return up to about three times
+  the variance. A message says the mixture adds nothing to `N = 1`.
+* `fit_uplift()` scores a discrete column with a variance floor, so its choice no
+  longer follows `ridge_eps`. That score now also chooses among the EM starts,
+  half from k-means and half random: 100 per fit when the outcome or a covariate
+  is discrete, 20 otherwise, unless `n_starts` is given. On Project STAR the
+  effects now agree across seeds where they used to change sign. Each `N` starts
+  from the same random state, so the result no longer depends on the fits made
+  before it.
+* `gmm_impute(N = NULL)` skips fits in which a component holds a column constant
+  or sits on a few rows. Under a censored or missing-not-at-random mechanism it
+  scores each `N` with that mechanism's own fit, which removes imputations
+  concentrated on a spike.
+* `proxy_overlap()` gains a `propensity` column, and it now flags a unit whose
+  components hold only one treatment arm. `proxy_cate()`,
+  `proxy_confounding_gap()` and `proxy_policy_value()` use the same flag, so the
+  policy value can exclude more units than before.
+* `fit_kld_em()` warns with class `proxymix_missed_mass`, returns
+  `converged = FALSE` and marks the fit as degenerate when the held-out KL
+  divergence is clearly below zero for a target with a known normalising
+  constant. That happens when the proposal never reached part of the target.
+* With `adapt = "pmc"`, `fit_kld_em()` now stops when a paired comparison on fresh
+  draws, averaged over 20 batches, finds no further gain against the fit 20
+  batches earlier, or when the objective stops changing within a batch. It then
+  fits one last batch of `4 * is_size` draws, which lowers the Monte Carlo
+  error of the returned fit for about 5% more target evaluations. It used to
+  run to `max_iter` every time.
+
+### Bug fixes
+
+* `from_cf()` no longer warns of heavy tails, and `from_cf_sources()` no longer
+  refuses, a target with finite variance that mixes scales. An axis with a low
+  tail index is read again at much lower frequencies. Stable distributions still warn.
+* `fit_kld_em(adapt = "pmc")` no longer warns that the objective decreased when
+  the only change was a fresh batch of draws.
+* The `treatment_levels` default of the `uplift_model` class is now a quoted
+  call, the form S7 1.0.0 requires; S7 1.0.0 warned about it at install.
+
+### New features
+
+* `proxy_expectation_interval()` returns the expectation of a function under a
+  sample fit or a regime-iii fit, with an interval for its expectation under the
+  target. The half-width is the sum of an approximation term, a sampling term,
+  the distance of the fit from an EM fixed point and a Monte Carlo term, each
+  reported. It warns, with class `proxymix_interval_unreliable`, when the held-out
+  divergence of a regime-iii fit exceeds 0.3 nats, and reports no interval for a
+  function that takes one value at every point. Repeated sample points, as in
+  rounded data, are spread over their rounding cells for the divergence estimate.
+  With a discrete column the divergence is `NA`, with a warning, and the
+  approximation term uses its largest value.
+* `gmm_rosenblatt()` and `gmm_rosenblatt_inverse()` give the Rosenblatt
+  transform of a mixture in closed form, and its inverse. Points drawn from the
+  mixture map to independent uniforms, so the transform of new data checks a
+  fitted mixture against them. With `lower.tail = FALSE` both work with the
+  conditional survival functions, which keep full precision in the upper tail.
+* `heldout_kld_se` in the diagnostics and in `gmm_fit_quality()` gives the
+  standard error of `heldout_kld`, including that of an estimated normalising
+  constant, which `validation_mc_se` leaves out.
+* `gmm_mutual_information()` gains `measure = "shannon"`, a Monte Carlo estimate
+  in nats. The default remains the Cauchy-Schwarz divergence.
+* `gmm_modes()` gains `min_height`, to ignore modes of negligible density.
+* `gmm_impute()` warns with class `proxymix_discrete_columns` on a column with at
+  most ten distinct values, and `fit_uplift()` on such a covariate, because
+  different seeds can then reach different optima. In `fit_uplift()`, in small
+  samples or with many tied values, as on the LaLonde data, the effects of those
+  optima can differ even in sign.
+* `gmm_kld()` warns with class `proxymix_negative_variational` when the variational
+  value falls below zero.
+
+### Documentation
+
+* `fit_kld_em()` states how the importance weights enter the fit, after Frisch
+  and Hanebeck (2021), and credits the defensive mixture to Hesterberg (1995) as
+  well as Owen and Zhou (2000).
+* `fit_kld_em()` and `fit_em_samples()` explain why `ridge_eps` keeps the
+  likelihood bounded.
+* `gmm_filter()` cites Sorenson and Alspach (1971), where the linear filter with
+  Gaussian-mixture noise appears.
+* `from_cf()` describes the fit as a quasi-solution over a compact box of
+  mixtures and gives the box.
+* `ess_summary()` explains what the effective sample size cannot detect and
+  points to the Pareto shape diagnostic of Vehtari et al. (2024).
+* `gmm_intervene()` states that a coordinate causing an intervened one must be
+  placed in `given`. Left free, it makes the result the conditional law, not
+  the interventional one.
+
 # proxymix 0.17.0
 
 ### New features

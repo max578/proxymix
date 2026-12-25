@@ -61,6 +61,28 @@
 #' reports the KL divergence as `kld_final_absolute` and
 #' `validation_kld_absolute`.
 #'
+#' @section Improving a one-dimensional fit:
+#' Two settings gave closer fits in a comparison on ten one-dimensional and
+#' two two-dimensional targets, with five seeds each and the KL divergence
+#' computed by numerical integration.
+#'
+#' * `anneal = TRUE` with the default `tol`. The median KL divergence was
+#'   typically about 1.6 times smaller than from the default start, and the
+#'   fit took about five times as long. The gain was in one dimension only,
+#'   and not on every target: there was none on a gamma target.
+#' * Evenly spaced points in place of random draws, with `tol = 1e-7`. The
+#'   proposal returns quantiles at evenly spaced probabilities, as in the last
+#'   example. The median KL divergence was typically about 18 times smaller
+#'   than with random draws at the same `tol`.
+#'
+#' A smaller `tol` with random draws gained little and more often gave a wrong
+#' number of peaks, because the longer fit follows the random draws more
+#' closely.
+#'
+#' Evenly spaced points are the same on every call, so a validation sample
+#' taken from them is not independent of the fit. Give a random proposal in
+#' `validation_proposal` to keep `validation_kld` a held-out estimate.
+#'
 #' @param target A [gmm_target] with a non-NULL `log_density`.
 #' @param N Number of mixture components.
 #' @param proposal An [is_proposal]. When `NULL` (the default) the proposal is
@@ -87,7 +109,9 @@
 #'   `Q` is invariant to the target's normalising constant, so the
 #'   stopping rule behaves identically for normalised and unnormalised
 #'   targets (the importance-sampled KLD estimate carries an additive
-#'   `log Z(f)` offset and is therefore never used for stopping).
+#'   `log Z(f)` offset and is therefore never used for stopping). With evenly
+#'   spaced points in one dimension, `1e-7` gives a closer fit: see the
+#'   section on one-dimensional fits.
 #' @param ridge_eps Relative ridge. At every M-step, `ridge_eps` times
 #'   each coordinate's variance under the target is added to that
 #'   coordinate's diagonal entry of each component covariance.
@@ -145,6 +169,8 @@
 #'   are annealed from a high temperature down to one on the importance-weighted
 #'   draws, and the resulting parameters seed the (unchanged) cold KLD-EM loop.
 #'   This attacks the local-optima sensitivity of cold EM. Defaults to `FALSE`.
+#'   It is worth trying in one dimension, with the default `tol`: see the
+#'   section on one-dimensional fits.
 #' @param temp_schedule Optional numeric vector of descending temperatures for
 #'   the annealing warm-start. `NULL` (the default) uses a geometric schedule
 #'   from `10` down to `1` in covariance-whitened units. Ignored when
@@ -203,6 +229,24 @@
 #'                   validation_size = 1500L)
 #' fit@diagnostics$kld_final
 #' fit@diagnostics$validation_kld
+#'
+#' ## One dimension: evenly spaced t quantiles in place of random draws
+#' logistic <- gmm_target(
+#'   n_dim = 1L, normalised = TRUE,
+#'   log_density = function(x) dlogis(x[, 1], log = TRUE)
+#' )
+#' even_points <- is_proposal(
+#'   n_dim = 1L,
+#'   sample = function(n) matrix(2 * qt((seq_len(n) - 0.5) / n, df = 5)),
+#'   log_density = function(x) dt(x[, 1] / 2, df = 5, log = TRUE) - log(2)
+#' )
+#' fit_even <- fit_kld_em(
+#'   logistic, N = 3L, proposal = even_points, is_size = 1500L,
+#'   tol = 1e-7, seed = 1L, validation_size = 100000L,
+#'   validation_proposal = is_mvt(n_dim = 1L, mean = 0,
+#'                                sigma = matrix(4), df = 5)
+#' )
+#' fit_even@diagnostics$validation_kld
 fit_kld_em <- function(target,
                        N = 3L,
                        proposal = NULL,

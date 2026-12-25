@@ -62,7 +62,9 @@ importance-weighted EM objective \verb{Q(theta) = sum_n W_n log g(x_n)}.
 \code{Q} is invariant to the target's normalising constant, so the
 stopping rule behaves identically for normalised and unnormalised
 targets (the importance-sampled KLD estimate carries an additive
-\verb{log Z(f)} offset and is therefore never used for stopping).}
+\verb{log Z(f)} offset and is therefore never used for stopping). With evenly
+spaced points in one dimension, \code{1e-7} gives a closer fit: see the
+section on one-dimensional fits.}
 
 \item{ridge_eps}{Relative ridge. At every M-step, \code{ridge_eps} times
 each coordinate's variance under the target is added to that
@@ -132,7 +134,9 @@ iterate's covariances inside the refreshed proposal. Default \code{1.5}.}
 (see \code{\link[=gmm_anneal_path]{gmm_anneal_path()}}) replaces the kmeans initialisation: components
 are annealed from a high temperature down to one on the importance-weighted
 draws, and the resulting parameters seed the (unchanged) cold KLD-EM loop.
-This attacks the local-optima sensitivity of cold EM. Defaults to \code{FALSE}.}
+This attacks the local-optima sensitivity of cold EM. Defaults to \code{FALSE}.
+It is worth trying in one dimension, with the default \code{tol}: see the
+section on one-dimensional fits.}
 
 \item{temp_schedule}{Optional numeric vector of descending temperatures for
 the annealing warm-start. \code{NULL} (the default) uses a geometric schedule
@@ -211,6 +215,31 @@ target also supplies a finite \code{log_normalizer}, the fit subtracts it and
 reports the KL divergence as \code{kld_final_absolute} and
 \code{validation_kld_absolute}.
 }
+\section{Improving a one-dimensional fit}{
+
+Two settings gave closer fits in a comparison on ten one-dimensional and
+two two-dimensional targets, with five seeds each and the KL divergence
+computed by numerical integration.
+\itemize{
+\item \code{anneal = TRUE} with the default \code{tol}. The median KL divergence was
+typically about 1.6 times smaller than from the default start, and the
+fit took about five times as long. The gain was in one dimension only,
+and not on every target: there was none on a gamma target.
+\item Evenly spaced points in place of random draws, with \code{tol = 1e-7}. The
+proposal returns quantiles at evenly spaced probabilities, as in the last
+example. The median KL divergence was typically about 18 times smaller
+than with random draws at the same \code{tol}.
+}
+
+A smaller \code{tol} with random draws gained little and more often gave a wrong
+number of peaks, because the longer fit follows the random draws more
+closely.
+
+Evenly spaced points are the same on every call, so a validation sample
+taken from them is not independent of the fit. Give a random proposal in
+\code{validation_proposal} to keep \code{validation_kld} a held-out estimate.
+}
+
 \examples{
 tgt <- banana_target()
 q <- is_mvt(n_dim = 2L, mean = c(0, 0),
@@ -220,6 +249,24 @@ fit <- fit_kld_em(tgt, N = 3L, proposal = q,
                   validation_size = 1500L)
 fit@diagnostics$kld_final
 fit@diagnostics$validation_kld
+
+## One dimension: evenly spaced t quantiles in place of random draws
+logistic <- gmm_target(
+  n_dim = 1L, normalised = TRUE,
+  log_density = function(x) dlogis(x[, 1], log = TRUE)
+)
+even_points <- is_proposal(
+  n_dim = 1L,
+  sample = function(n) matrix(2 * qt((seq_len(n) - 0.5) / n, df = 5)),
+  log_density = function(x) dt(x[, 1] / 2, df = 5, log = TRUE) - log(2)
+)
+fit_even <- fit_kld_em(
+  logistic, N = 3L, proposal = even_points, is_size = 1500L,
+  tol = 1e-7, seed = 1L, validation_size = 100000L,
+  validation_proposal = is_mvt(n_dim = 1L, mean = 0,
+                               sigma = matrix(4), df = 5)
+)
+fit_even@diagnostics$validation_kld
 }
 \references{
 Cappé, O., Douc, R., Guillin, A., Marin, J.-M. and

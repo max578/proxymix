@@ -181,11 +181,12 @@ ess_summary <- function(fit) {
 #'
 #' Downstream verbs read the same certificate and raise a one-shot
 #' advisory (class `proxymix_low_quality`) when the source fit is flagged. A
-#' fit is flagged when it did not converge, when it is degenerate (fewer
-#' effective importance draws than `min_ess`, or, for an EM fit to samples,
-#' a component that collapsed onto a few samples; see [fit_em_samples()]), or
-#' when its held-out KL
-#' divergence `heldout_kld` exceeds 0.3 nats. A fit made with
+#' fit is flagged when it did not converge, when it is degenerate, or when its
+#' held-out KL divergence `heldout_kld` exceeds 0.3 nats. A [fit_kld_em()] fit
+#' is degenerate when it has fewer effective importance draws than `min_ess`,
+#' or when `heldout_kld` is clearly below zero, which shows that the proposal
+#' missed part of the target. A [fit_em_samples()] fit is degenerate when a
+#' component collapsed onto a few samples. A fit made with
 #' `validation_size = 0` has no held-out estimate, and is flagged when
 #' `kld_approx` exceeds 0.3. That fallback misses a proxy wider than the
 #' target, because such a proxy can keep `kld_approx` below 0.3 while its KL

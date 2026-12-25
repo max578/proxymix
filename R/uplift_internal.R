@@ -153,7 +153,10 @@
 
 ## P(arm t1 | covariates) from masses, so a component with one arm near the ridge
 ## does not outweigh one with both. Zero or one means the fit has one arm there.
-.arm_propensity <- function(g, t_idx, x_idx, t1, t0, X) {
+## `floor_x` is added to the covariate variances: a component that holds a
+## discrete covariate constant has a density limited only by the ridge. The
+## treatment gets no floor, which would hide a profile with one arm.
+.arm_propensity <- function(g, t_idx, x_idx, t1, t0, X, floor_x) {
   K <- gmm_n_components(g)
   n <- nrow(X)
   log_r <- matrix(0, n, K)
@@ -161,6 +164,7 @@
   mid <- (t1 + t0) / 2
   for (k in seq_len(K)) {
     S <- g@covariances[[k]]
+    S[x_idx, x_idx] <- S[x_idx, x_idx] + diag(floor_x, length(x_idx))
     Pxx <- chol2inv(chol(S[x_idx, x_idx, drop = FALSE]))
     D <- sweep(X, 2L, g@means[[k]][x_idx])
     slope <- as.numeric(S[t_idx, x_idx, drop = FALSE] %*% Pxx)
@@ -176,26 +180,20 @@
   rowSums(r * p_arm) / rowSums(r)
 }
 
-## Per-unit positivity / mass coverage --------------------------------------
-
-## Coverage of a (treatment, covariate) configuration by the fitted joint. For
-## each arm value in `arms`, the squared Mahalanobis distance to the nearest
-## component centre over the (treatment, covariate) block is converted to an
-## upper-tail chi-square probability (1 at a centre, -> 0 in the tail). The
-## returned coverage is the minimum across arms: CATE needs both arms covered.
-.unit_coverage <- function(g, z_idx, arms, x) {
-  df <- length(z_idx)
-  K <- gmm_n_components(g)
-  cover_arm <- vapply(arms, function(t_val) {
-    z <- c(t_val, x)
-    d2 <- vapply(seq_len(K), function(k) {
-      mu <- g@means[[k]][z_idx]
-      S <- g@covariances[[k]][z_idx, z_idx, drop = FALSE]
-      dv <- z - mu
-      as.numeric(crossprod(dv, chol2inv(chol(S)) %*% dv))
-    }, numeric(1L))
-    stats::pchisq(min(d2), df = df, lower.tail = FALSE)
-  }, numeric(1L))
-  min(cover_arm)
+## Coverage and arm propensity of each row of `X`, with the flag that every
+## decision verb reports. The floor comes from the training covariates.
+.unit_overlap <- function(model, X, t1, t0, floor = 0.01) {
+  g <- model@fit
+  t_idx <- model@roles$treatment
+  x_idx <- model@roles$covariate
+  coverage <- .coverage_batch(g, c(t_idx, x_idx), c(t0, t1), X)
+  propensity <- .arm_propensity(
+    g, t_idx, x_idx, t1, t0, X,
+    floor_x = .discrete_variance_floor(model@data[, x_idx, drop = FALSE])
+  )
+  list(
+    coverage = coverage,
+    propensity = propensity,
+    flag = coverage < floor | pmin(propensity, 1 - propensity) < floor
+  )
 }
-

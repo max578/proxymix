@@ -358,13 +358,10 @@ proxy_cate <- function(model,
   x_idx <- model@roles$covariate
   X <- .newdata_x(model, newdata)
   cache <- .uplift_cache(model)
-  arms <- c(t0, t1)
 
   n_units <- nrow(X)
   res <- .cate_batch(cache, g, z_idx, x_idx, X, t1, t0, model@assume)
-  cov_vec <- .coverage_batch(g, z_idx, arms, X)
-  e_vec <- .arm_propensity(g, model@roles$treatment, x_idx, t1, t0, X)
-  flag <- (!res$covered) | (cov_vec < 0.01) | (pmin(e_vec, 1 - e_vec) < 0.01)
+  flag <- (!res$covered) | .unit_overlap(model, X, t1, t0)$flag
   if (response_binary) {
     tau <- .response_prob_batch(cache, g, z_idx, x_idx, X, t1,
                                 model@assume, threshold) -
@@ -499,9 +496,13 @@ proxy_predict <- function(model, newdata, t,
 #' treatment effect needs both arms supported. `propensity` is the fit's
 #' probability of the arm `t1` at those covariates: near zero or one, the
 #' components the unit belongs to hold one arm only, whatever the distance to
-#' some other component. A unit is flagged when `coverage`, `propensity` or
-#' `1 - propensity` is below `floor`. Flagged units are excluded from
-#' [proxy_policy_value()] by default.
+#' some other component. A covariate with at most ten distinct training values
+#' has its variance raised by the variance of a value spread evenly over its
+#' own cell, so a component that holds it constant does not outweigh the
+#' others. A unit is flagged when `coverage`, `propensity` or `1 - propensity`
+#' is below `floor`. [proxy_cate()], [proxy_confounding_gap()] and
+#' [proxy_policy_value()] use the same flag at 0.01, and the last one excludes
+#' flagged units by default.
 #'
 #' @param model An [uplift_model].
 #' @param newdata A data frame carrying the covariate columns.
@@ -525,18 +526,13 @@ proxy_overlap <- function(model, newdata, t1 = NULL, t0 = NULL, floor = 0.01) {
   arms0 <- .resolve_treatment_arms(model, t1, t0)
   t1 <- arms0$t1
   t0 <- arms0$t0
-  g <- model@fit
-  z_idx <- c(model@roles$treatment, model@roles$covariate)
   X <- .newdata_x(model, newdata)
-  arms <- c(t0, t1)
-  cov_vec <- .coverage_batch(g, z_idx, arms, X)
-  e_vec <- .arm_propensity(g, model@roles$treatment, model@roles$covariate,
-                           t1, t0, X)
+  ov <- .unit_overlap(model, X, t1, t0, floor = floor)
   dt <- data.table::data.table(
     id = seq_len(nrow(X)),
-    coverage = cov_vec,
-    propensity = e_vec,
-    overlap_flag = cov_vec < floor | pmin(e_vec, 1 - e_vec) < floor
+    coverage = ov$coverage,
+    propensity = ov$propensity,
+    overlap_flag = ov$flag
   )
   return(dt[])
 }

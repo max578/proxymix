@@ -165,7 +165,7 @@ test_that("repeated points are spread over their rounding cells", {
   expect_match(res$divergence_source, "rounding cells")
   expect_true(is.finite(res$half_width))
   xy <- cbind(x, withr::with_seed(13, round(stats::rnorm(1500L), 2L)))
-  sp <- withr::with_seed(14, .dequantise(xy))
+  sp <- withr::with_seed(14, .dequantise(xy, .recording_step(xy)))
   expect_equal(sp$step, c(0.1, 0.01), tolerance = 1e-12)
   expect_true(all(abs(sp$x - xy) <= rep(sp$step, each = nrow(xy)) / 2))
   expect_identical(anyDuplicated(sp$x), 0L)
@@ -208,4 +208,39 @@ test_that("unsupported inputs are refused", {
                                              n_draws = 1000L)),
     "single value"
   )
+})
+
+test_that("a discrete column gives no divergence and the largest approximation term", {
+  h <- function(z) stats::plogis(3 * (z[, 1L] - 0.5) + z[, 2L])
+  check <- function(xy, n_comp) {
+    fit <- suppressWarnings(
+      fit_em_samples(gmm_target_from_samples(xy), N = n_comp, seed = 13L, max_iter = 40L)
+    )
+    expect_warning(
+      res <- proxy_expectation_interval(fit, h, n_draws = 2000L, seed = 1L),
+      class = "proxymix_discrete_columns"
+    )
+    expect_true(is.na(res$divergence))
+    expect_match(res$divergence_source, "not available")
+    expect_true(is.finite(res$half_width) && res$approximation > 0)
+    res
+  }
+  b <- withr::with_seed(1013, stats::rbinom(250L, 1L, 0.4))
+  z <- withr::with_seed(1014, stats::rnorm(250L))
+  ## Rows repeat in the first case only; both columns pinned at 0 and 1.
+  check(cbind(b, round(z, 1L)), 2L)
+  res <- check(cbind(b, z), 2L)
+  truth <- 0.4 * stats::integrate(function(t) stats::plogis(1.5 + t) * stats::dnorm(t), -Inf, Inf)$value +
+    0.6 * stats::integrate(function(t) stats::plogis(-1.5 + t) * stats::dnorm(t), -Inf, Inf)$value
+  expect_true(res$conf.low <= truth && truth <= res$conf.high)
+  ## More than ten values, with a component pinned on the zeros.
+  counts <- withr::with_seed(1015, ifelse(b == 1L, 0L, 5L + stats::rpois(250L, 20)))
+  spike <- gmm_fit(weights = c(0.4, 0.6), means = list(c(0, 0), c(25, 0)),
+                   covariances = list(diag(c(1e-6, 1)), diag(c(20, 1))),
+                   target = gmm_target_from_samples(cbind(counts, z)), regime = "sample")
+  expect_warning(
+    res <- proxy_expectation_interval(spike, h, n_draws = 2000L, seed = 1L),
+    class = "proxymix_discrete_columns"
+  )
+  expect_true(is.na(res$divergence))
 })

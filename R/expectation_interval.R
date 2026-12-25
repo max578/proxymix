@@ -70,8 +70,10 @@
 #' target's mass, for example a distant mode, gives an interval that can be
 #' narrow and wrong. The held-out divergence of such a fit is then usually
 #' large, and the function warns (class `proxymix_interval_unreliable`) when it
-#' exceeds 0.3 nats, the level at which [gmm_fit_quality()] flags a fit. The
-#' warning cannot be relied on: the held-out draws come from the same
+#' exceeds 0.3 nats, the level at which [gmm_fit_quality()] flags a fit. A fit
+#' that [fit_kld_em()] marked as degenerate, for example because its held-out
+#' divergence is clearly negative, is refused with an error. Neither check can
+#' be relied on: the held-out draws come from the same
 #' proposal, so a mode the proposal never reaches is missed by both. In a
 #' simulation with 3% of the mass ten standard deviations from the rest, the
 #' warning fired in about half of the runs whose intervals missed. A proposal
@@ -95,8 +97,15 @@
 #' nearest-neighbour entropy undefined. The divergence is then estimated from
 #' a copy of the sample in which each coordinate moves by a uniform amount
 #' within half its recording step, taken as the smallest gap between its
-#' distinct values; a message says so. This suits a step that is small next to the spread of
-#' the data. The copy is drawn with the same `seed` as the draws from the fit.
+#' distinct values; a message says so. The copy is drawn with the same `seed` as
+#' the draws from the fit.
+#'
+#' A discrete column has no density, so the divergence from the fit is not
+#' defined. `divergence` is then `NA`, \eqn{D} takes its largest value
+#' \eqn{2^{1/2}}, and a warning of class `proxymix_discrete_columns` says so.
+#' The intervals can be wide. A column with repeated values counts as discrete
+#' when it has at most ten distinct ones, or when a component of the fit is
+#' narrower on it than a value spread evenly over one recording step.
 #'
 #' @param fit A [gmm_fit] from regime `"sample"` ([fit_em_samples()]) or
 #'   regime `"kld"` ([fit_kld_em()]). A `"kld"` fit must carry a held-out
@@ -114,7 +123,8 @@
 #'   `estimate` (a Monte Carlo estimate of \eqn{E_{\hat g} h}), `conf.low`,
 #'   `conf.high`, `half_width`, the four terms `approximation`, `sampling`,
 #'   `em_defect` and `integration`, `divergence` (the Kullback-Leibler value
-#'   used in `approximation`) and `divergence_source`.
+#'   used in `approximation`, `NA` for a sample with a discrete column) and
+#'   `divergence_source`.
 #' @references
 #' Dashti, M. and Stuart, A. M. (2017). The Bayesian approach to inverse
 #' problems. In R. Ghanem, D. Higdon and H. Owhadi (Eds.), *Handbook of
@@ -186,10 +196,13 @@ proxy_expectation_interval <- function(
   ## the sample spread over its rounding cells for the entropy estimate.
   rand <- function() {
     y <- rgmm(n_draws, fit)
-    spread <- if (fit@regime == "sample" && anyDuplicated(x) > 0L) {
-      .dequantise(x)
+    if (fit@regime != "sample") return(list(y = y))
+    step <- .recording_step(x)
+    discrete <- .is_discrete_column(x, step, fit)
+    spread <- if (!any(discrete) && anyDuplicated(x) > 0L) {
+      .dequantise(x, step)
     }
-    list(y = y, spread = spread)
+    list(y = y, discrete = discrete, spread = spread)
   }
   rd <- if (is.null(seed)) rand() else withr::with_seed(seed, rand())
   y <- rd$y
@@ -205,7 +218,14 @@ proxy_expectation_interval <- function(
 
   # Divergence between target and fit ----------------------------------------
 
-  if (fit@regime == "sample") {
+  if (fit@regime == "sample" && any(rd$discrete)) {
+    divergence <- NA_real_
+    source <- "not available: a discrete column has no density"
+    cli::cli_warn(c(
+      "Column{?s} {which(rd$discrete)} of the sample {?is/are} discrete, so the divergence from the fit is not defined.",
+      "i" = "The approximation term uses its largest value, so the intervals can be wide."
+    ), class = "proxymix_discrete_columns")
+  } else if (fit@regime == "sample") {
     n_par <- K * (1L + p + p * (p + 1L) / 2L) - 1L
     if (is.null(rd$spread)) {
       entropy <- .entropy_knn(x, k = 5L)
@@ -238,7 +258,7 @@ proxy_expectation_interval <- function(
   }
   ## Reeves and Pfister (2019, Lemma 31): |E_f u - E_g u| <=
   ## (2 (E_f u^2 + E_g u^2))^(1/2) min(KL^(1/2), 1).
-  d_bound <- sqrt(2) * min(sqrt(divergence), 1)
+  d_bound <- sqrt(2) * min(sqrt(divergence), 1, na.rm = TRUE)
 
   # One row per function -----------------------------------------------------
 
@@ -391,13 +411,10 @@ proxy_expectation_interval <- function(
   unlist(blocks)
 }
 
-#' Spread each coordinate of a sample uniformly over its rounding cell
-#'
-#' The recording step of a coordinate is taken as the smallest gap between its
-#' distinct values, and each value moves by a uniform amount within half of it.
+#' Recording step of each coordinate: the smallest gap between distinct values
 #' @noRd
 #' @keywords internal
-.dequantise <- function(x) {
+.recording_step <- function(x) {
   step <- apply(x, 2L, function(v) {
     v <- sort(unique(v))
     if (length(v) < 2L) {
@@ -407,8 +424,27 @@ proxy_expectation_interval <- function(
     }
     min(diff(v))
   })
+  unname(step)
+}
+
+#' Columns whose sample has no usable density at the scale of the fit
+#'
+#' TRUE for a column of repeated values with at most ten distinct ones, or with
+#' a component narrower than one value spread evenly over its recording step.
+#' @noRd
+#' @keywords internal
+.is_discrete_column <- function(x, step, fit) {
+  n_values <- apply(x, 2L, function(v) length(unique(v)))
+  narrowest <- Reduce(pmin, lapply(fit@covariances, diag))
+  n_values < nrow(x) & (n_values <= 10L | narrowest < step^2 / 12)
+}
+
+#' Spread each coordinate of a sample uniformly over its rounding cell
+#' @noRd
+#' @keywords internal
+.dequantise <- function(x, step) {
   move <- matrix(stats::runif(length(x), -0.5, 0.5), nrow = nrow(x))
-  list(x = x + sweep(move, 2L, step, `*`), step = unname(step))
+  list(x = x + sweep(move, 2L, step, `*`), step = step)
 }
 
 #' Kozachenko-Leonenko entropy estimate (nats)

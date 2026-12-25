@@ -75,7 +75,6 @@ proxy_confounding_gap <- function(model, newdata, t1 = NULL, t0 = NULL) {
   x_idx <- model@roles$covariate
   X <- .newdata_x(model, newdata)
   cache <- .uplift_cache(model)
-  arms <- c(t0, t1)
   if (.treatment_constant_within_regimes(model, cache)) {
     cli::cli_warn(c(
       "The treatment is almost constant within every regime, so the within-regime effect is zero and the gap equals the whole estimated effect.",
@@ -86,21 +85,20 @@ proxy_confounding_gap <- function(model, newdata, t1 = NULL, t0 = NULL) {
   n_units <- nrow(X)
   tau_obs <- numeric(n_units)
   tau_do <- numeric(n_units)
-  flag <- logical(n_units)
+  covered <- logical(n_units)
   for (u in seq_len(n_units)) {
     obs <- .cate_unit(cache, g, z_idx, x_idx, X[u, ], t1, t0, "ignorability")
     do_ <- .cate_unit(cache, g, z_idx, x_idx, X[u, ], t1, t0, "latent_confounder")
     tau_obs[u] <- obs$tau
     tau_do[u] <- do_$tau
-    flag[u] <- (!obs$covered) ||
-      .unit_coverage(g, z_idx, arms, X[u, ]) < 0.01
+    covered[u] <- obs$covered
   }
   dt <- data.table::data.table(
     id = seq_len(n_units),
     tau_obs = tau_obs,
     tau_do = tau_do,
     gap = tau_obs - tau_do,
-    overlap_flag = flag
+    overlap_flag = !covered | .unit_overlap(model, X, t1, t0)$flag
   )
   return(dt[])
 }
@@ -148,8 +146,9 @@ proxy_confounding_gap <- function(model, newdata, t1 = NULL, t0 = NULL) {
 #' @param value Numeric scalar -- the value of one unit of outcome.
 #' @param cost Numeric scalar -- the cost of treating one unit. Default `0`.
 #' @param t1,t0 The treated and control treatment values. Default the treatment levels observed at fit time (`model@treatment_levels`); a value matching neither observed level aborts.
-#' @param exclude_low_overlap Logical -- drop overlap-flagged units from the
-#'   average (and report the count). Default `TRUE`.
+#' @param exclude_low_overlap Logical -- drop the units that [proxy_overlap()]
+#'   flags from the average (and report the count). Default `TRUE`. When every
+#'   unit is flagged, `policy_value` is `NaN`.
 #'
 #' @returns A one-row [data.table::data.table] with columns `policy_value`,
 #'   `n_used`, `n_excluded`, `n_treated`.
@@ -189,20 +188,19 @@ proxy_policy_value <- function(model,
   x_idx <- model@roles$covariate
   X <- .newdata_x(model, newdata)
   cache <- .uplift_cache(model)
-  arms <- c(t0, t1)
   action <- .resolve_policy(policy, model, newdata, value, cost, t1, t0)
 
   n_units <- nrow(X)
   contrib <- numeric(n_units)
-  keep <- rep(TRUE, n_units)
+  keep <- if (exclude_low_overlap) {
+    !.unit_overlap(model, X, t1, t0)$flag
+  } else {
+    rep(TRUE, n_units)
+  }
   for (u in seq_len(n_units)) {
     t_u <- if (action[u] == 1L) t1 else t0
     resp <- .response_mean(cache, g, z_idx, x_idx, X[u, ], t_u, model@assume)
     contrib[u] <- value * resp - cost * action[u]
-    if (exclude_low_overlap &&
-        .unit_coverage(g, z_idx, arms, X[u, ]) < 0.01) {
-      keep[u] <- FALSE
-    }
   }
   n_excl <- sum(!keep)
   if (n_excl > 0L) {

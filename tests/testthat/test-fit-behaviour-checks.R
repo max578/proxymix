@@ -279,6 +279,99 @@ test_that("proxy_overlap flags a profile whose components hold one arm", {
   expect_true(all(abs(ov2$propensity - 0.5) < 0.1))
 })
 
+test_that("the propensity agrees with the design when covariates are binary", {
+  skip_on_cran()
+  quiet_overlap <- function(m, newdata) collect_classes(proxy_overlap(m, newdata))$value
+  ## Treatment driven by x, one binary covariate.
+  dat <- withr::with_seed(21, {
+    n <- 1800L
+    x <- stats::rnorm(n)
+    b <- stats::rbinom(n, 1L, 0.45)
+    t <- stats::rbinom(n, 1L, stats::plogis(-0.2 + 1.1 * x))
+    y <- 0.4 + 0.3 * x + 0.5 * b + t * (1.2 + 0.7 * x - 1.4 * b) + stats::rnorm(n, sd = 0.55)
+    data.frame(y = y, t = t, x = x, b = b)
+  })
+  m <- collect_classes(fit_uplift(dat, "y", "t", c("x", "b"), N = 3L, regime = "sample",
+                                  n_starts = 20L, seed = 1L, max_iter = 80L))$value
+  nd <- expand.grid(x = seq(-1.5, 1.5, length.out = 9L), b = 0:1)
+  ov <- quiet_overlap(m, nd)
+  expect_lt(sqrt(mean((ov$propensity - stats::plogis(-0.2 + 1.1 * nd$x))^2)), 0.1)
+  expect_false(any(ov$overlap_flag))
+  ## The policy value leaves out the flagged units and no others.
+  cols <- dat[, c("x", "b")]
+  flagged <- quiet_overlap(m, cols)$overlap_flag
+  expect_lt(mean(flagged), 0.05)
+  pv <- collect_classes(proxy_policy_value(m, cols, policy = "all", value = 1))$value
+  expect_equal(pv$n_excluded, sum(flagged))
+
+  ## Randomised treatment, two binary covariates, default settings.
+  dat2 <- withr::with_seed(31, {
+    n <- 1500L
+    x <- stats::rnorm(n)
+    b <- stats::rbinom(n, 1L, 0.45)
+    b2 <- stats::rbinom(n, 1L, 0.3)
+    t <- stats::rbinom(n, 1L, 0.5)
+    y <- 0.4 + 0.3 * x + 0.5 * b + t * (1.2 - 1.4 * b) + stats::rnorm(n, sd = 0.55)
+    data.frame(y = y, t = t, x = x, b = b, b2 = b2)
+  })
+  m2 <- collect_classes(fit_uplift(dat2, "y", "t", c("x", "b", "b2"), N = "auto",
+                                   regime = "sample", seed = 31L, n_starts = 30L))$value
+  ov2 <- quiet_overlap(m2, dat2[, c("x", "b", "b2")])
+  expect_lt(sqrt(mean((ov2$propensity - 0.5)^2)), 0.12)
+  expect_lt(mean(ov2$overlap_flag), 0.05)
+})
+
+test_that("a binary covariate with one arm missing stays flagged everywhere", {
+  skip_on_cran()
+  dat <- withr::with_seed(3, {
+    n <- 1500L
+    b <- stats::rbinom(n, 1L, 0.4)
+    x <- stats::rnorm(n)
+    t <- ifelse(b == 1L, 1, stats::rbinom(n, 1L, 0.5))
+    data.frame(y = x + t + stats::rnorm(n, sd = 0.5), t = t, x = x, b = b)
+  })
+  m <- collect_classes(fit_uplift(dat, "y", "t", c("x", "b"), N = 3L, regime = "sample",
+                                  seed = 1L))$value
+  nd <- data.frame(x = 0, b = 0:1)
+  ov <- collect_classes(proxy_overlap(m, nd))$value
+  expect_equal(ov$overlap_flag, c(FALSE, TRUE))
+  expect_gt(ov$propensity[2L], 0.99)
+  gap <- collect_classes(proxy_confounding_gap(m, nd))$value
+  expect_equal(gap$overlap_flag, ov$overlap_flag)
+  pv <- collect_classes(proxy_policy_value(m, nd, policy = "all", value = 1))$value
+  expect_equal(pv$n_excluded, 1L)
+})
+
+test_that("a fit whose proposal missed a mode is not reported as converged", {
+  log_f <- function(z) {
+    log(0.5 * stats::dnorm(z[, 1L], -6, 0.6) + 0.5 * stats::dnorm(z[, 1L], 6, 0.6))
+  }
+  near <- is_mvt(1L, mean = 6, sigma = matrix(1), df = 8)
+  fit_with <- function(q, adapt = "none", normalised = TRUE, log_normalizer = NA_real_, shift = 0) {
+    tgt <- gmm_target(n_dim = 1L, normalised = normalised, log_normalizer = log_normalizer,
+                      log_density = function(z) log_f(z) + shift)
+    collect_classes(fit_kld_em(tgt, N = 2L, proposal = q, is_size = 2000L, seed = 1L,
+                               adapt = adapt, max_iter = 600L))
+  }
+  known <- list(
+    fit_with(near),
+    fit_with(near, adapt = "pmc"),
+    fit_with(near, normalised = FALSE, log_normalizer = 3, shift = 3)
+  )
+  for (r in known) {
+    expect_true("proxymix_missed_mass" %in% r$classes)
+    expect_false(r$value@converged)
+    expect_true(gmm_fit_quality(r$value)$degenerate)
+    expect_equal(r$value@diagnostics$heldout_kld, log(0.5), tolerance = 0.02)
+  }
+  expect_error(proxy_expectation_interval(known[[2L]]$value, function(z) z[, 1L]), "degenerate")
+  ## An unknown constant hides the miss, and a covering proposal is not accused.
+  expect_false("proxymix_missed_mass" %in% fit_with(near, normalised = NA)$classes)
+  wide <- fit_with(is_mvt(1L, mean = 0, sigma = matrix(36), df = 5))
+  expect_false("proxymix_missed_mass" %in% wide$classes)
+  expect_true(wide$value@converged)
+})
+
 test_that("mutual information offers the Shannon value, checked in closed form", {
   rho <- 0.7
   g <- gmm(weights = 1, means = list(c(0, 0)),

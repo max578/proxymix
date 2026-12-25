@@ -61,19 +61,35 @@
 #' reports the KL divergence as `kld_final_absolute` and
 #' `validation_kld_absolute`.
 #'
+#' @section When the proposal misses part of the target:
+#' A proposal that never reaches a distant mode gives a fit to the rest of the
+#' target, and the effective sample size stays high. When the normalising
+#' constant is known (`normalised = TRUE` or a finite `log_normalizer`), the
+#' held-out KL divergence can show it, because the estimate then falls below
+#' zero. A value below -0.05 and more than five standard errors below zero
+#' raises a warning of class `proxymix_missed_mass`, sets `converged` to
+#' `FALSE` and marks the fit as degenerate. In simulations with a close fit to
+#' the part that was sampled, the warning fired once about 6% of the mass was
+#' missed. A poorer fit hides more, because its own divergence offsets the
+#' missing share.
+#'
+#' With an unknown constant, or with `validation_size = 0`, nothing in the
+#' output can reveal the missing part. Refitting with a wider proposal, or with
+#' one centred elsewhere, is then the only check.
+#'
 #' @section Improving a one-dimensional fit:
 #' Two settings gave closer fits in a comparison on ten one-dimensional and
 #' two two-dimensional targets, with five seeds each and the KL divergence
 #' computed by numerical integration.
 #'
-#' * `anneal = TRUE` with the default `tol`. The median KL divergence was
-#'   typically about 1.6 times smaller than from the default start, and the
-#'   fit took about five times as long. The gain was in one dimension only,
-#'   and not on every target: there was none on a gamma target.
+#' * `anneal = TRUE` with the default `tol`. The gain in KL divergence over the
+#'   default start varied by target, from none on a gamma target to a clear
+#'   one, and was seen in one dimension only. The fit took about five times as
+#'   long.
 #' * Evenly spaced points in place of random draws, with `tol = 1e-7`. The
 #'   proposal returns quantiles at evenly spaced probabilities, as in the last
-#'   example. The median KL divergence was typically about 18 times smaller
-#'   than with random draws at the same `tol`.
+#'   example. The KL divergence was several times smaller than with random
+#'   draws at the same `tol`, by a factor that varied widely by target.
 #'
 #' A smaller `tol` with random draws gained little and more often gave a wrong
 #' number of peaks, because the longer fit follows the random draws more
@@ -768,8 +784,22 @@ fit_kld_em <- function(target,
     )
   }
 
-  ## A degenerate (ESS-collapsed) fit is never reported as converged: the
-  ## EM may have stabilised, but on a handful of effective draws.
+  ## A KL divergence is never negative. With a known normalising constant, a
+  ## held-out value clearly below zero is log(share of the mass sampled) plus
+  ## the divergence on that part, so the proposal missed some of the target.
+  heldout <- validation_diag$heldout_kld
+  if (is.finite(validation_diag$validation_kld_absolute) &&
+        heldout < -0.05 && heldout < -5 * validation_diag$heldout_kld_se) {
+    degenerate <- TRUE
+    cli::cli_warn(c(
+      "The held-out KL divergence is {signif(heldout, 3)}, and a KL divergence cannot be negative; the fit is flagged as degenerate.",
+      "i" = "The proposal has probably missed part of the target. Use one that covers all of it.",
+      "i" = "The other cause is a {.code log_density} that does not integrate to one with the constant declared in {.arg target}."
+    ), class = "proxymix_missed_mass")
+  }
+
+  ## A degenerate fit is never reported as converged: the EM may have
+  ## stabilised, but on a handful of effective draws or on part of the target.
   converged <- converged && !degenerate
 
   diagnostics <- c(

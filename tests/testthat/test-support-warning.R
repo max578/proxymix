@@ -27,11 +27,15 @@ test_that("support-domination warning fires when uniform misses target mass", {
     },
     name = "broken_proposal"
   )
+  ## The held-out divergence shows the missed mass as well.
   expect_warning(
-    fit_kld_em(tgt, N = 1L, proposal = q_mismatch,
-               is_size = 800L, max_iter = 3L, seed = 1L,
-               min_ess = 0),
-    "does not dominate"
+    expect_warning(
+      fit_kld_em(tgt, N = 1L, proposal = q_mismatch,
+                 is_size = 800L, max_iter = 3L, seed = 1L,
+                 min_ess = 0),
+      "does not dominate"
+    ),
+    class = "proxymix_missed_mass"
   )
 })
 

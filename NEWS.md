@@ -25,8 +25,14 @@
   or sits on a few rows. Under a censored or missing-not-at-random mechanism it
   scores each `N` with that mechanism's own fit, which removes imputations
   concentrated on a spike.
-* `proxy_overlap()` gains a `propensity` column, and it and `proxy_cate()` now
-  flag a unit whose components hold only one treatment arm.
+* `proxy_overlap()` gains a `propensity` column, and it now flags a unit whose
+  components hold only one treatment arm. `proxy_cate()`,
+  `proxy_confounding_gap()` and `proxy_policy_value()` use the same flag, so the
+  policy value can exclude more units than before.
+* `fit_kld_em()` warns with class `proxymix_missed_mass`, returns
+  `converged = FALSE` and marks the fit as degenerate when the held-out KL
+  divergence is clearly below zero for a target with a known normalising
+  constant. That happens when the proposal never reached part of the target.
 * With `adapt = "pmc"`, `fit_kld_em()` now stops when a paired comparison on fresh
   draws, averaged over 20 batches, finds no further gain against the fit 20
   batches earlier, or when the objective stops changing within a batch. It then
@@ -54,6 +60,8 @@
   divergence of a regime-iii fit exceeds 0.3 nats, and reports no interval for a
   function that takes one value at every point. Repeated sample points, as in
   rounded data, are spread over their rounding cells for the divergence estimate.
+  With a discrete column the divergence is `NA`, with a warning, and the
+  approximation term uses its largest value.
 * `gmm_rosenblatt()` and `gmm_rosenblatt_inverse()` give the Rosenblatt
   transform of a mixture in closed form, and its inverse. Points drawn from the
   mixture map to independent uniforms, so the transform of new data checks a

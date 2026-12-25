@@ -215,20 +215,38 @@ target also supplies a finite \code{log_normalizer}, the fit subtracts it and
 reports the KL divergence as \code{kld_final_absolute} and
 \code{validation_kld_absolute}.
 }
+\section{When the proposal misses part of the target}{
+
+A proposal that never reaches a distant mode gives a fit to the rest of the
+target, and the effective sample size stays high. When the normalising
+constant is known (\code{normalised = TRUE} or a finite \code{log_normalizer}), the
+held-out KL divergence can show it, because the estimate then falls below
+zero. A value below -0.05 and more than five standard errors below zero
+raises a warning of class \code{proxymix_missed_mass}, sets \code{converged} to
+\code{FALSE} and marks the fit as degenerate. In simulations with a close fit to
+the part that was sampled, the warning fired once about 6\% of the mass was
+missed. A poorer fit hides more, because its own divergence offsets the
+missing share.
+
+With an unknown constant, or with \code{validation_size = 0}, nothing in the
+output can reveal the missing part. Refitting with a wider proposal, or with
+one centred elsewhere, is then the only check.
+}
+
 \section{Improving a one-dimensional fit}{
 
 Two settings gave closer fits in a comparison on ten one-dimensional and
 two two-dimensional targets, with five seeds each and the KL divergence
 computed by numerical integration.
 \itemize{
-\item \code{anneal = TRUE} with the default \code{tol}. The median KL divergence was
-typically about 1.6 times smaller than from the default start, and the
-fit took about five times as long. The gain was in one dimension only,
-and not on every target: there was none on a gamma target.
+\item \code{anneal = TRUE} with the default \code{tol}. The gain in KL divergence over the
+default start varied by target, from none on a gamma target to a clear
+one, and was seen in one dimension only. The fit took about five times as
+long.
 \item Evenly spaced points in place of random draws, with \code{tol = 1e-7}. The
 proposal returns quantiles at evenly spaced probabilities, as in the last
-example. The median KL divergence was typically about 18 times smaller
-than with random draws at the same \code{tol}.
+example. The KL divergence was several times smaller than with random
+draws at the same \code{tol}, by a factor that varied widely by target.
 }
 
 A smaller \code{tol} with random draws gained little and more often gave a wrong

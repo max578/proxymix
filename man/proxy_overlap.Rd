@@ -28,9 +28,13 @@ probability; the reported \code{coverage} is the minimum across arms, since the
 treatment effect needs both arms supported. \code{propensity} is the fit's
 probability of the arm \code{t1} at those covariates: near zero or one, the
 components the unit belongs to hold one arm only, whatever the distance to
-some other component. A unit is flagged when \code{coverage}, \code{propensity} or
-\code{1 - propensity} is below \code{floor}. Flagged units are excluded from
-\code{\link[=proxy_policy_value]{proxy_policy_value()}} by default.
+some other component. A covariate with at most ten distinct training values
+has its variance raised by the variance of a value spread evenly over its
+own cell, so a component that holds it constant does not outweigh the
+others. A unit is flagged when \code{coverage}, \code{propensity} or \code{1 - propensity}
+is below \code{floor}. \code{\link[=proxy_cate]{proxy_cate()}}, \code{\link[=proxy_confounding_gap]{proxy_confounding_gap()}} and
+\code{\link[=proxy_policy_value]{proxy_policy_value()}} use the same flag at 0.01, and the last one excludes
+flagged units by default.
 }
 \examples{
 set.seed(1)

@@ -28,7 +28,8 @@ A data frame with one row per function in \code{h}: \code{term},
 \code{estimate} (a Monte Carlo estimate of \eqn{E_{\hat g} h}), \code{conf.low},
 \code{conf.high}, \code{half_width}, the four terms \code{approximation}, \code{sampling},
 \code{em_defect} and \code{integration}, \code{divergence} (the Kullback-Leibler value
-used in \code{approximation}) and \code{divergence_source}.
+used in \code{approximation}, \code{NA} for a sample with a discrete column) and
+\code{divergence_source}.
 }
 \description{
 Returns the expectation of a function \code{h} under a fitted mixture
@@ -95,8 +96,10 @@ interval is only as good as that batch. A batch that missed part of the
 target's mass, for example a distant mode, gives an interval that can be
 narrow and wrong. The held-out divergence of such a fit is then usually
 large, and the function warns (class \code{proxymix_interval_unreliable}) when it
-exceeds 0.3 nats, the level at which \code{\link[=gmm_fit_quality]{gmm_fit_quality()}} flags a fit. The
-warning cannot be relied on: the held-out draws come from the same
+exceeds 0.3 nats, the level at which \code{\link[=gmm_fit_quality]{gmm_fit_quality()}} flags a fit. A fit
+that \code{\link[=fit_kld_em]{fit_kld_em()}} marked as degenerate, for example because its held-out
+divergence is clearly negative, is refused with an error. Neither check can
+be relied on: the held-out draws come from the same
 proposal, so a mode the proposal never reaches is missed by both. In a
 simulation with 3\% of the mass ten standard deviations from the rest, the
 warning fired in about half of the runs whose intervals missed. A proposal
@@ -122,8 +125,15 @@ grows. Repeated sample points, as in rounded data, leave the
 nearest-neighbour entropy undefined. The divergence is then estimated from
 a copy of the sample in which each coordinate moves by a uniform amount
 within half its recording step, taken as the smallest gap between its
-distinct values; a message says so. This suits a step that is small next to the spread of
-the data. The copy is drawn with the same \code{seed} as the draws from the fit.
+distinct values; a message says so. The copy is drawn with the same \code{seed} as
+the draws from the fit.
+
+A discrete column has no density, so the divergence from the fit is not
+defined. \code{divergence} is then \code{NA}, \eqn{D} takes its largest value
+\eqn{2^{1/2}}, and a warning of class \code{proxymix_discrete_columns} says so.
+The intervals can be wide. A column with repeated values counts as discrete
+when it has at most ten distinct ones, or when a component of the fit is
+narrower on it than a value spread evenly over one recording step.
 }
 
 \examples{

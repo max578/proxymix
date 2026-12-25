@@ -689,7 +689,8 @@
 #' reading low is read again at frequencies \eqn{10^{-5}} to \eqn{10^{-4}} of the half-height
 #' frequency. When the index is still below 1.9 a warning of class
 #' `proxymix_cf_heavy_tail` is raised. Scales more than about \eqn{10^4} apart can
-#' still read low.
+#' still read low. A target at the edge of infinite variance can pass without
+#' the warning: a Student t with 2 degrees of freedom reads 1.907.
 #'
 #' @section Scope:
 #' The target needs a characteristic function that decays, which excludes
